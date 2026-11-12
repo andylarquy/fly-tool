@@ -41,6 +41,7 @@ Commands (start with /):
   /speed <n>       simulated seconds per real second (now and for /next)
   /tune <mhz|off>  tune COM1 (the controller notices which frequency you are on)
   /where           what the controller thinks is going on
+  /clear           make the controller forget you (the saved pilot record is wiped)
   /quit            save the pilot record and leave
 `;
 
@@ -270,6 +271,10 @@ async function main(): Promise<void> {
         );
         return;
       }
+      case "clear":
+        await session.forgetPilot();
+        show("The controller no longer remembers you: you are a stranger again.");
+        return;
       case "quit":
         await stop();
         return;

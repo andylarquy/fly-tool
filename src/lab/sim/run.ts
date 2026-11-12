@@ -208,6 +208,32 @@ async function runSessionChecks(): Promise<void> {
 
   {
     const log: string[] = [];
+    const known = {
+      ...createPilotRecord("p", "P"),
+      relationships: { [labTower.id]: { facilityId: labTower.id, visits: 5 } },
+    } as unknown as PilotRecord;
+    const { session, simulator, saved } = newSession(fakeTurn(log, 40), { record: known });
+
+    session.start();
+    simulator.advance(1);
+    void session.say("hello");
+    const forgotten = session.forgetPilot();
+    check("Forgetting the pilot waits for the turn in flight", !log.includes("end hello"));
+    await forgotten;
+    check(
+      "Forgetting the pilot leaves a blank record, saved, with the same identity",
+      log.includes("end hello") &&
+        Object.keys(session.state.record.relationships).length === 0 &&
+        session.state.record.pilotId === "p" &&
+        session.state.visitStarted === false &&
+        session.state.history === undefined &&
+        saved.length === 1 &&
+        Object.keys(saved[0].relationships).length === 0,
+    );
+  }
+
+  {
+    const log: string[] = [];
     const { session, simulator, saved } = newSession(fakeTurn(log, 40));
 
     session.start();

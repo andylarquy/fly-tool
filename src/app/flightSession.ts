@@ -5,6 +5,7 @@ import { Airport } from "../domain/Airport";
 import { ControllerStyle } from "../domain/ControllerStyle";
 import { Facility } from "../domain/Facility";
 import { PilotRecord, PilotRecordStore } from "../domain/PilotRecord";
+import { createPilotRecord } from "../memory/recordKeeping";
 import {
   createPipelineState,
   PipelineState,
@@ -109,6 +110,23 @@ export class FlightSession {
 
   idle(): Promise<unknown> {
     return this.tail;
+  }
+
+  // Waits for the turn in flight, then replaces what the controller remembers
+  // of the pilot with a blank record (and saves it, so the memory stays gone).
+  // The next turn starts a first visit: a stranger again.
+  forgetPilot(): Promise<void> {
+    const forgotten = this.tail.then(async () => {
+      const { record } = this.pipeline;
+      const blank = createPilotRecord(record.pilotId, record.displayName);
+
+      this.pipeline = { ...this.pipeline, record: blank, history: undefined, visitStarted: false };
+      await this.options.store?.save(blank);
+    });
+
+    this.tail = forgotten.catch(() => undefined);
+
+    return forgotten;
   }
 
   async stop(): Promise<void> {

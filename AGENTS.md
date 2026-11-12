@@ -107,7 +107,7 @@ doesn't have real situational grounding yet.
   renderer) answering and speaking up on its own. Needs Ollama. Commands start
   with `/` (`/next` start the next stage in real time and say how long it
   takes, `/go` run it to the end, `/advance <s>` fast-forward one tick
-  per second, `/jump`, `/speed`, `/tune`, `/where`, `/stages`, `/quit`);
+  per second, `/jump`, `/speed`, `/tune`, `/where`, `/stages`, `/clear` wipes the pilot record so the controller treats you as a stranger again, `/quit`);
   flags: `--intake` (ask for destination and rules), `--speed <n>`,
   `--lab-airports` (force the small fictional list; the default is the real OurAirports data whenever the CSVs are on disk), `--callsign <x>` (a mistyped option is reported, not ignored), `--records <dir>`
   (where the pilot record lives; default `data/pilot-records`, so memory
@@ -358,7 +358,7 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   pilot lines queue in order, a tick that finds a turn in flight is dropped
   (the next one has fresher telemetry), each turn reads the latest telemetry
   when it *runs*, a failing turn is reported and the loop carries on, and
-  `stop()` waits for the turn in flight and saves the pilot record. Not yet
+  `stop()` waits for the turn in flight and saves the pilot record; `forgetPilot()` does the same wait, then replaces the record with a blank one (saved) so the next turn starts a first visit. Not yet
   used by `index.ts` (still the single-call path); wiring MSFS means giving it
   `MsfsSimulator` and a nearest-airport source.
 - `src/pipeline/` — `runPipelineTurn`: one tick/turn through classify ->
