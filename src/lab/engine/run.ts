@@ -13,6 +13,7 @@ interface Step {
   atMs: number;
   phase: FlightPhase;
   holdingShortRunway?: string;
+  pendingPhase?: FlightPhase;
   pilot?: Heard;
   events?: FlightEvent[];
   expect: string[];
@@ -264,6 +265,45 @@ const scenarios: EngineScenario[] = [
     steps: [{ atMs: 0, phase: P.LandingRoll, pilot: msg("request", "23", "landing"), expect: ["query:say_again"] }],
   },
   {
+    name: "Saying 'lined up' from the hold line, with no clearance, is queried even when filed as a readback",
+    steps: [
+      { atMs: 0, phase: P.HoldingShort, holdingShortRunway: "23", pilot: msg("readback", "23", "line_up"), expect: ["query:confirm_position"] },
+    ],
+  },
+  {
+    name: "Saying 'lined up' while cleared to line up is not queried",
+    steps: [
+      { atMs: 0, phase: P.HoldingShort, holdingShortRunway: "23", pilot: msg("request", "23", "hold_short"), expect: [LINE_UP] },
+      { atMs: 2000, phase: P.HoldingShort, holdingShortRunway: "23", pilot: msg("readback", "23", "line_up"), expect: [] },
+      { atMs: 4000, phase: P.HoldingShort, holdingShortRunway: "23", pilot: msg("position_report", "23", "line_up"), expect: [] },
+    ],
+  },
+  {
+    name: "Saying 'lined up' when really lined up is not queried",
+    steps: [
+      { atMs: 0, phase: P.LinedUp, pilot: msg("position_report", "23", "line_up"), expect: ["issue_clearance:takeoff"] },
+    ],
+  },
+  {
+    name: "Repeating 'report downwind' while still on crosswind is not a report, and the real one still is",
+    steps: [
+      { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
+      { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Crosswind, pilot: msg("position_report", null, "downwind"), expect: [] },
+      { atMs: 40000, phase: P.Downwind, pilot: msg("position_report", "23", "downwind"), expect: ["instruct:report"] },
+      { atMs: 60000, phase: P.Downwind, pilot: msg("position_report", null, "base"), expect: [] },
+      { atMs: 70000, phase: P.Base, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+    ],
+  },
+  {
+    name: "A pilot already turning onto the next leg who reports it is taken at their word",
+    steps: [
+      { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
+      { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Crosswind, pendingPhase: P.Downwind, pilot: msg("position_report", null, "downwind"), expect: ["instruct:report"] },
+    ],
+  },
+  {
     name: "A request is never second-guessed by the hold-short report rule",
     steps: [
       { atMs: 0, phase: P.Taxiing, pilot: msg("request", "23", "hold_short"), expect: [LINE_UP] },
@@ -365,7 +405,10 @@ function runEngineReplay(): void {
         {
           aircraft: aircraftIn(step.phase),
           airport: labAirportSingleController,
-          situation: situationIn(step.phase, step.atMs, step.holdingShortRunway),
+          situation: {
+            ...situationIn(step.phase, step.atMs, step.holdingShortRunway),
+            ...(step.pendingPhase ? { pendingPhase: { phase: step.pendingPhase, sinceMs: step.atMs - 1000 } } : {}),
+          },
           style: { strictness: scenario.strictness ?? "normal" },
           events: step.events ?? [],
           pilot:

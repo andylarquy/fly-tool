@@ -330,6 +330,26 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   asking (`remindUnreadClearance`; landing is left out, a final report is not
   a request). A "lined up" statement the classifier filed as a readback of a
   pending takeoff clearance is a reminder case, not a wrong readback.
+  More classifier slips the engine absorbs, from telemetry or the other
+  fields and never from words: a request filed under `other` whose subject is
+  parking or taxi is a request; once COM1 is tuned to the controller the pilot
+  was handed to, a call the model took for the frequency change is a check-in
+  (`asCheckIn`), and any other frequency-change call is silent, never a "say
+  again"; "lined up" said from the ramp, taxiway or hold line with no line-up
+  or takeoff clearance is queried ("Confirm lined up, I show you holding
+  short") even if filed as a readback; "report on downwind" repeated back
+  while the aircraft is still on crosswind (the model files it as a position
+  report) is silent, unless the aircraft is already turning onto that leg or
+  the claim is final (`isClaimAhead`). A pilot should read back "report
+  downwind" and then report it; both are fine. A prompt tweak to fix the
+  readback case moved other samples the wrong way (two position reports
+  broke), so it is left to the engine.
+  Local flights: the intake extractor's `local` flag over-reports, so it is
+  believed only with the rules given, as the answer to a question already asked
+  or to "say intentions", from a call that is neither a request, a question nor
+  a readback, or for circuits asked from the ground (`PilotMessage.circuits`,
+  set by the landing/pattern-from-the-ground rule below). A local flight
+  needs no rules asked: IFR is not offered, so VFR is implied.
   Requests that cannot be what they sound like: the classifier sees only the
   words, so "LV-ETS for touch and goes" comes back as a landing request. A
   landing or pattern-entry request from an aircraft that is on the ground and

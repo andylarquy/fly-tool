@@ -107,6 +107,17 @@ export const applyIntake = (
 
   const heard = message.intake;
   const gated = message.type === "request" && GATED_SUBJECTS.includes(message.subject);
+  // The model over-reports "local" on requests, questions and readbacks that
+  // say nothing of the kind, and a local flight now completes the plan, so it
+  // counts only with the rules given, as the answer to a question we asked, or
+  // in a call that is not asking, reading back or questioning anything.
+  const localCredible =
+    message.circuits === true ||
+    heard?.rules !== undefined ||
+    before.asked > 0 ||
+    reopened ||
+    message.type === "other" ||
+    message.type === "position_report";
   let intake = before;
   let clarify: string[] | undefined;
 
@@ -117,7 +128,7 @@ export const applyIntake = (
 
     intake = applied.intake;
     clarify = applied.clarify;
-  } else if (heard?.local && !(gated && heard.rules === undefined)) {
+  } else if (heard?.local && localCredible) {
     intake = {
       ...intake,
       destination: { name: ctx.airport.name, id: ctx.airport.icao, local: true },
@@ -130,9 +141,14 @@ export const applyIntake = (
     intake = { ...intake, rules: "VFR" };
   }
 
+  // IFR is not offered, so a flight that stays here needs no asking.
+  if (intake.destination?.local && intake.rules === undefined && !refusedIfr) {
+    intake = { ...intake, rules: "VFR" };
+  }
+
   const gaveAnything =
     heard !== undefined &&
-    ((heard.local && !(gated && heard.rules === undefined)) ||
+    ((heard.local && localCredible) ||
       heard.rules !== undefined ||
       heard.destination !== undefined);
 

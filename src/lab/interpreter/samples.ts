@@ -17,6 +17,27 @@ const msg = (
 
 export const samples: ClassificationSample[] = [
   {
+    pilot: "Report on downwind, LV-INQ.",
+    lastAtc: "LV-INQ, report downwind.",
+    expected: msg("readback", null, "downwind"),
+  },
+  {
+    pilot: "Report on base, LV-INQ.",
+    lastAtc: "LV-INQ, report base.",
+    expected: msg("readback", null, "base"),
+  },
+  {
+    pilot: "Will report final, LV-INQ.",
+    lastAtc: "LV-INQ, report final.",
+    expected: msg("readback", null, "final"),
+  },
+  {
+    pilot: "Ground, LV-INQ, requesting parking to general aviation.",
+    lastAtc: "LV-INQ, Contact ground 121.9.",
+    expected: msg("request", null, "parking"),
+    ignoreType: true,
+  },
+  {
     pilot: "Tower, holding short runway 23, ready for departure, LV-INQ.",
     expected: msg("request", "23", "takeoff"),
   },

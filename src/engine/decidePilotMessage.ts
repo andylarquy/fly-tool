@@ -1,5 +1,6 @@
 import { Runway } from "../domain/Airport";
 import { ClearanceKind } from "../domain/Clearance";
+import { ControllerPosition } from "../domain/Frequency";
 import { EngineState } from "../domain/EngineState";
 import { FlightPhase } from "../domain/FlightPhase";
 import { PilotMessage } from "../domain/PilotMessage";
@@ -22,6 +23,7 @@ import { ask, clear, instructReport, say, silent } from "./intentBuilders";
 import {
   asReportPoint,
   isOnNamedLeg,
+  isClaimAhead,
   isClaimCompatible,
   nextReportForPhase,
   reportAfter,
@@ -29,7 +31,7 @@ import {
 import { holdingShortRunway } from "../taxi/routing";
 import { Decision, DecisionContext } from "./decisionTypes";
 import { applyIntake } from "./decideIntake";
-import { handOffTo, hasSeparatePositions, positionForRequest } from "./positions";
+import { handOffTo, hasSeparatePositions, isTunedTo, positionForRequest } from "./positions";
 
 const MAX_READBACK_REJECTIONS = 2;
 const LANDING_KINDS = ["land" as const, "touch_and_go" as const];
@@ -303,6 +305,17 @@ const decidePositionReport = (
       );
     }
 
+    // "Report on downwind" said back to the controller while still on
+    // crosswind is not a report. (The small model files it as one.) A pilot
+    // already turning onto the leg is, and so is any claim of final.
+    if (
+      claimed !== "final" &&
+      state.expectedReport === claimed &&
+      isClaimAhead(claimed, phase, situation.pendingPhase?.phase)
+    ) {
+      return silent(state);
+    }
+
     if (claimed === "final" && !findActive(state, LANDING_KINDS)) {
       return clear(state, "land", observedAtMs);
     }
@@ -492,6 +505,30 @@ const decideHoldShortReport = (
   );
 };
 
+// "Lined up" is a report of where the aircraft is, and it is only true on the
+// runway. Said from anywhere else on the ground, with no line-up or takeoff
+// clearance to explain it, the controller says what it sees.
+const decideLinedUpReport = (
+  ctx: DecisionContext,
+  state: EngineState,
+  message: PilotMessage,
+): Decision | undefined => {
+  const { phase } = ctx.situation;
+
+  if (
+    message.subject !== "line_up" ||
+    message.type === "request" ||
+    message.type === "question" ||
+    findPendingReadback(state) !== undefined ||
+    findActive(state, ["line_up_and_wait", "takeoff"]) ||
+    ![FlightPhase.Stationary, FlightPhase.Taxiing, FlightPhase.HoldingShort].includes(phase)
+  ) {
+    return undefined;
+  }
+
+  return say({ type: "query", query: "confirm_position", claimed: "lined_up", observed: phase }, state);
+};
+
 // A reply the model judged to be repeating the pending taxi instruction is its
 // readback, whatever the classifier labeled it (the small model often labels a
 // short readback a request).
@@ -509,7 +546,26 @@ const asDepartureFromTheGround = (ctx: DecisionContext, message: PilotMessage): 
   (message.subject === "landing" || message.subject === "pattern_entry") &&
   ctx.situation.onGround &&
   ctx.situation.phase !== FlightPhase.LandingRoll
-    ? { ...message, subject: "takeoff" }
+    ? { ...message, subject: "takeoff", circuits: true }
+    : message;
+
+// Asking for parking or a taxi route is a request, whatever type the small
+// model gave it (it filed "requesting parking to general aviation" under other).
+const asRequestedMovement = (message: PilotMessage): PilotMessage =>
+  message.type === "other" && (message.subject === "parking" || message.subject === "taxi")
+    ? { ...message, type: "request" }
+    : message;
+
+// The pilot has tuned the controller they were sent to, so what they say now is
+// their call to that controller, even if the model took the controller's name
+// for the frequency change it was just told to make.
+const asCheckIn = (
+  ctx: DecisionContext,
+  checkIn: ControllerPosition | undefined,
+  message: PilotMessage,
+): PilotMessage =>
+  message.subject === "frequency_change" && checkIn !== undefined && isTunedTo(ctx, checkIn)
+    ? { ...message, type: "other", subject: "other" }
     : message;
 
 export const decidePilotMessage = (
@@ -526,7 +582,7 @@ export const decidePilotMessage = (
     ? { ...heard, type: "readback" }
     : heard.type === "readback" && isOnNamedLeg(heard.subject, ctx.situation.phase)
       ? { ...heard, type: "position_report" }
-      : asDepartureFromTheGround(ctx, heard);
+      : asDepartureFromTheGround(ctx, asRequestedMovement(asCheckIn(ctx, checkIn, heard)));
 
   if (message.type === "emergency" || (state.emergency && hasEmergencyDetails(message))) {
     return decideEmergency(ctx, state, message);
@@ -534,7 +590,7 @@ export const decidePilotMessage = (
 
   // Reading back "contact tower" is said to the controller being left. It is not
   // the first call to the new one, which is still to come.
-  if (message.subject === "frequency_change" && checkIn) {
+  if (message.subject === "frequency_change") {
     return silent({ ...state, awaitingCheckIn: checkIn });
   }
 
@@ -584,6 +640,12 @@ export const decidePilotMessage = (
 
   if (holdShortReport) {
     return holdShortReport;
+  }
+
+  const linedUpReport = decideLinedUpReport(ctx, state, message);
+
+  if (linedUpReport) {
+    return linedUpReport;
   }
 
   switch (message.type) {

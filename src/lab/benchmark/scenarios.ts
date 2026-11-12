@@ -166,7 +166,16 @@ export const scenarios: BenchmarkScenario[] = [
     ],
   },
   {
-    name: "A local flight needs only the rules",
+    name: "Asking for touch and goes from the ramp is answered with a taxi route, no questions",
+    section: "Intake",
+    origin: "new",
+    askFlightIntake: true,
+    steps: [
+      withExpectation({ position: positions.rampSpot, pilot: "LV-INQ for touch and goes." }, taxiRoute),
+    ],
+  },
+  {
+    name: "A local flight stated with the rules is accepted",
     section: "Intake",
     origin: "new",
     askFlightIntake: true,

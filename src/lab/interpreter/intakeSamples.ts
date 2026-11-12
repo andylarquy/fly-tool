@@ -26,6 +26,13 @@ export const intakeSamples: IntakeSample[] = [
   { transcript: "Staying in the pattern, VFR, LV-INQ.", rules: "VFR", local: true },
   { transcript: "Local flight, circuits, LV-INQ.", local: true },
   { transcript: "Vuelo local, VFR, LV-INQ.", rules: "VFR", local: true },
+  { transcript: "We're going VFR on this same airport, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", rules: "VFR", local: true },
+  { transcript: "Touch and goes here at the same field, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", local: true },
+  { transcript: "VFR, staying at this airport, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", rules: "VFR", local: true },
+  { transcript: "Vuelo local en este mismo aeropuerto, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", local: true },
+  { transcript: "The same airport, LV-INQ.", lastAtc: "LV-INQ, say destination.", local: true },
+  { transcript: "Same airport, VFR, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", rules: "VFR", local: true },
+  { transcript: "Aquí mismo, VFR, LV-INQ.", lastAtc: "LV-INQ, say destination and flight rules.", rules: "VFR", local: true },
   {
     transcript: "Rivera Norte, LV-INQ.",
     lastAtc: "LV-INQ, confirm destination, Rivera Sur or Rivera Norte.",

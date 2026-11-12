@@ -644,6 +644,30 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "Once tuned to the new controller, a call the model took for the frequency change is a check-in",
+    airport: labAirport,
+    steps: [
+      requestFromRamp,
+      { position: A.holdingShort, expect: ["handoff:tower:118.1"] },
+      { position: A.holdingShort, com1: 122.8, pilot: msg("other", null, "frequency_change"), expect: [] },
+      { position: A.holdingShort, com1: 118.1, pilot: msg("request", null, "frequency_change"), expect: ["check_in_reply:tower:hold 23"] },
+    ],
+  },
+  {
+    name: "A frequency-change request that is not a call to the new controller is never a 'say again'",
+    airport: labAirport,
+    steps: [
+      { position: A.holdingShort, pilot: msg("request", null, "frequency_change"), expect: [] },
+    ],
+  },
+  {
+    name: "Parking asked for in a call the model typed 'other' is still a request",
+    airport: labAirport,
+    steps: [
+      { position: A.clearOfRunway, pilot: msg("other", null, "parking"), expect: ["taxi_instruction:request:Ramp 1:C"] },
+    ],
+  },
+  {
     name: "A frequency-change call when no handoff is pending is just silent",
     airport: labAirport,
     steps: [

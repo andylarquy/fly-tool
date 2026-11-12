@@ -35,7 +35,7 @@ export type AtcIntent =
   | {
       type: "query";
       query: "say_again" | "say_intentions" | "confirm_position" | "full_readback";
-      claimed?: ReportPoint | "hold_short";
+      claimed?: ReportPoint | "hold_short" | "lined_up";
       observed?: FlightPhase;
     }
   | {

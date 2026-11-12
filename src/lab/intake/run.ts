@@ -190,11 +190,43 @@ const scenarios: Scenario[] = [
     ],
   },
   {
-    name: "A local flight needs no destination, only the rules",
+    name: "A local flight needs no destination, and no rules either: IFR is not offered",
     steps: [
       { pilot: takeoffCall, expect: [ASK_BOTH] },
-      { pilot: answer(judged({ local: true })), expect: ["intake_question:rules"] },
-      { pilot: answer(judged({ rules: "VFR" })), expect: [LINE_UP] },
+      { pilot: answer(judged({ local: true })), expect: [LINE_UP] },
+    ],
+  },
+  {
+    name: "Asking for touch and goes from the ground gives the whole plan: no questions",
+    steps: [
+      { pilot: heard(msg("request", null, "landing"), judged({ local: true })), expect: [LINE_UP] },
+    ],
+  },
+  {
+    name: "A plain departure request is still not taken as local on the model's guess",
+    steps: [
+      { pilot: heard(takeoffCall, judged({ local: true })), expect: [ASK_BOTH] },
+    ],
+  },
+  {
+    name: "A question the model over-reports as local does not complete the plan",
+    steps: [
+      { pilot: heard(msg("question", null, "taxi"), judged({ local: true })), expect: ["unable:no_information"] },
+      { pilot: takeoffCall, expect: [ASK_BOTH] },
+    ],
+  },
+  {
+    name: "A call that asks for nothing and says local is believed",
+    steps: [
+      { pilot: heard(msg("other", null, "other"), judged({ local: true })), expect: ["flight_plan_accepted:local"] },
+      { pilot: takeoffCall, expect: [LINE_UP] },
+    ],
+  },
+  {
+    name: "A local flight flown under IFR is still refused",
+    steps: [
+      { pilot: takeoffCall, expect: [ASK_BOTH] },
+      { pilot: answer(judged({ local: true, rules: "IFR" })), expect: ["unable:ifr_not_available", "intake_question:rules"] },
     ],
   },
   {

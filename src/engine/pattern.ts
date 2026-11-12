@@ -51,6 +51,18 @@ export const isOnNamedLeg = (subject: PilotMessageSubject, phase: FlightPhase): 
   );
 };
 
+// The claim names the leg after the one the aircraft is on, and the aircraft
+// is not yet turning onto it: the pilot is repeating the instruction to report
+// it, or is ahead of themselves, not reporting.
+export const isClaimAhead = (
+  claimed: ReportPoint,
+  phase: FlightPhase,
+  pending?: FlightPhase,
+): boolean =>
+  PHASE_OF_POINT[claimed] !== phase &&
+  pending !== PHASE_OF_POINT[claimed] &&
+  isClaimCompatible(claimed, phase);
+
 export const asReportPoint = (
   subject: PilotMessageSubject,
 ): ReportPoint | undefined => REPORT_POINTS.find((point) => point === subject);

@@ -52,4 +52,7 @@ export interface PilotMessage {
   emergency?: EmergencyDetails;
   taxiReadback?: TaxiReadbackJudgement;
   intake?: IntakeJudgement;
+  // A request to land or join the pattern that came from an aircraft on the
+  // ground: it asks to depart for circuits, which is what "local" then means.
+  circuits?: boolean;
 }

@@ -39,6 +39,10 @@ const positionOnRadio = (
     ),
   );
 
+export const isTunedTo = (ctx: DecisionContext, position: ControllerPosition): boolean =>
+  ctx.aircraft.com1FrequencyMhz !== undefined &&
+  positionOnRadio(ctx.airport, ctx.aircraft.com1FrequencyMhz) === position;
+
 // Where the pilot starts: on the ramp or a taxiway the pilot is with ground;
 // at a hold line, on the runway, or in the air, with tower.
 const initialPosition = ({ situation }: DecisionContext): ControllerPosition =>
