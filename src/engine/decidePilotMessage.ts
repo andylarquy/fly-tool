@@ -323,7 +323,9 @@ const decidePositionReport = (
     phase === FlightPhase.Upwind &&
     findActive(state, ["takeoff"])
   ) {
-    return instructReport(withStatus(state, ["takeoff"], "completed"), "downwind");
+    const completed = withStatus(state, ["takeoff"], "completed");
+
+    return state.expectedReport === "downwind" ? silent(completed) : instructReport(completed, "downwind");
   }
 
   return silent(state);

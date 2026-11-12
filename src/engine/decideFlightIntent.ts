@@ -1,0 +1,74 @@
+import { FlightPhase } from "../domain/FlightPhase";
+import { EngineState } from "../domain/EngineState";
+import { angleDifferenceDegrees, bearingDegrees } from "../utils/geo";
+import { findActive, withStatus } from "./clearances";
+import { Decision, DecisionContext } from "./decisionTypes";
+import { isIntakeComplete } from "./decideIntake";
+import { clear, instructReport, say } from "./intentBuilders";
+import { nextReportForPhase } from "./pattern";
+
+const WRONG_WAY_DEGREES = 100;
+const ARRIVAL_KINDS = ["pattern_entry" as const, "land" as const, "touch_and_go" as const];
+const PATTERN_LEGS = [FlightPhase.Crosswind, FlightPhase.Downwind, FlightPhase.Base, FlightPhase.Final];
+const BEYOND_PATTERN = [FlightPhase.Inbound, FlightPhase.Outbound, FlightPhase.Transiting];
+
+const wrongWay = (ctx: DecisionContext, destination: { latitude: number; longitude: number }): boolean =>
+  BEYOND_PATTERN.includes(ctx.situation.phase) &&
+  Math.abs(
+    angleDifferenceDegrees(ctx.aircraft.trueHeading, bearingDegrees(ctx.aircraft, destination)),
+  ) > WRONG_WAY_DEGREES;
+
+// A pilot who said they were going somewhere else and is now flying circuits,
+// or leaving the other way, gets one call: a controller who sees something odd
+// asks. The reply is read as a change to the flight plan (`awaitingIntentions`).
+const queryOddFlying = (ctx: DecisionContext, state: EngineState): Decision | undefined => {
+  const destination = state.intake?.destination;
+
+  if (
+    state.intentionsQueried ||
+    !destination ||
+    findActive(state, ARRIVAL_KINDS) ||
+    !(PATTERN_LEGS.includes(ctx.situation.phase) || (destination.position && wrongWay(ctx, destination.position)))
+  ) {
+    return undefined;
+  }
+
+  return say(
+    { type: "query", query: "say_intentions" },
+    { ...state, intentionsQueried: true, awaitingIntentions: true },
+  );
+};
+
+// With nothing else to do, a tower with a pilot flying circuits tells them
+// what to report and clears them to land, without waiting to be asked.
+const guidePatternWork = (ctx: DecisionContext, state: EngineState): Decision | undefined => {
+  const { phase, observedAtMs } = ctx.situation;
+
+  if (phase === FlightPhase.Base || phase === FlightPhase.Final) {
+    // A pilot told to report final is cleared when they get there.
+    return findActive(state, ["land", "touch_and_go"]) || (phase === FlightPhase.Base && state.expectedReport === "final")
+      ? undefined
+      : clear(state, "land", observedAtMs);
+  }
+
+  const next = nextReportForPhase(phase);
+
+  if (!next || state.expectedReport !== undefined) {
+    return undefined;
+  }
+
+  return instructReport(
+    phase === FlightPhase.Upwind ? withStatus(state, ["takeoff"], "completed") : state,
+    next,
+  );
+};
+
+export const decideFlightIntent = (ctx: DecisionContext, state: EngineState): Decision | undefined => {
+  const plan = state.intake;
+
+  if (!plan || !plan.destination || !isIntakeComplete(plan) || state.emergency) {
+    return undefined;
+  }
+
+  return plan.destination.local ? guidePatternWork(ctx, state) : queryOddFlying(ctx, state);
+};

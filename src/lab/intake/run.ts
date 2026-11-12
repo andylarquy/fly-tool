@@ -1,3 +1,4 @@
+import { AircraftState } from "../../domain/AircraftState";
 import { AtcIntent } from "../../domain/AtcIntent";
 import { AirportRef, IntakeJudgement } from "../../domain/FlightIntake";
 import { FlightPhase } from "../../domain/FlightPhase";
@@ -59,6 +60,7 @@ const answer = (intake: IntakeJudgement) => heard(msg("other", null, "other"), i
 interface Step {
   pilot?: PilotMessage;
   phase?: FlightPhase;
+  aircraft?: Partial<AircraftState>;
   expect: string[];
 }
 
@@ -69,6 +71,16 @@ interface Scenario {
 }
 
 const LINE_UP = "issue_clearance:line_up_and_wait";
+const SAY_INTENTIONS = "query:say_intentions";
+
+const FIELD = labAirportSingleController.position;
+const eastOfField = (nauticalMiles: number) => ({
+  latitude: FIELD.latitude,
+  longitude: FIELD.longitude + nauticalMiles / 60 / Math.cos((FIELD.latitude * Math.PI) / 180),
+});
+const FAR_EAST: AirportRef = { id: "SZFE", name: "Far East Field", position: eastOfField(40) };
+const planTo = (airport: AirportRef) => heard(msg("other", null, "other"), judged({ destination: { kind: "resolved", airport }, rules: "VFR" }));
+const planLocal = heard(msg("other", null, "other"), judged({ local: true, rules: "VFR" }));
 const ASK_BOTH = "intake_question:both";
 
 const scenarios: Scenario[] = [
@@ -271,6 +283,97 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "A pilot bound elsewhere who flies the pattern is asked for intentions, once",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Upwind, expect: [] },
+      { phase: FlightPhase.Crosswind, expect: [SAY_INTENTIONS] },
+      { phase: FlightPhase.Downwind, expect: [] },
+      { phase: FlightPhase.Base, expect: [] },
+    ],
+  },
+  {
+    name: "Saying they are staying in the pattern makes the plan local, and the tower guides the circuit",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Crosswind, expect: [SAY_INTENTIONS] },
+      { pilot: answer(judged({ local: true })), phase: FlightPhase.Crosswind, expect: ["flight_plan_accepted:local"] },
+      { phase: FlightPhase.Downwind, expect: ["instruct:report"] },
+      { phase: FlightPhase.Downwind, expect: [] },
+      { phase: FlightPhase.Base, expect: ["issue_clearance:land"] },
+      { phase: FlightPhase.Final, expect: [] },
+    ],
+  },
+  {
+    name: "Confirming the original destination ends the query without another one",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Downwind, expect: [SAY_INTENTIONS] },
+      { pilot: answer(judged({ destination: { kind: "resolved", airport: HARBOR } })), phase: FlightPhase.Downwind, expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Base, expect: [] },
+    ],
+  },
+  {
+    name: "A reply that gives no plan leaves it as it was, and the pilot is not asked again",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Downwind, expect: [SAY_INTENTIONS] },
+      { pilot: msg("readback", null, "other"), phase: FlightPhase.Downwind, expect: [] },
+      { phase: FlightPhase.Base, expect: [] },
+      { pilot: answer(judged({ local: true })), phase: FlightPhase.Base, expect: [] },
+    ],
+  },
+  {
+    name: "A new destination given as the reply replaces the plan, even one the directory cannot place",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Downwind, expect: [SAY_INTENTIONS] },
+      { pilot: answer(judged({ destination: { kind: "unknown", text: "Tupungato" } })), phase: FlightPhase.Downwind, expect: ["flight_plan_accepted:Tupungato"] },
+    ],
+  },
+  {
+    name: "A pilot leaving the other way from their destination is asked for intentions",
+    steps: [
+      { pilot: planTo(FAR_EAST), expect: ["flight_plan_accepted:Far East Field"] },
+      { phase: FlightPhase.Outbound, aircraft: { ...eastOfField(5), trueHeading: 90 }, expect: [] },
+      { phase: FlightPhase.Outbound, aircraft: { ...eastOfField(5), trueHeading: 270 }, expect: [SAY_INTENTIONS] },
+    ],
+  },
+  {
+    name: "A pilot already in the pattern with a local plan is told what to report after takeoff",
+    steps: [
+      { pilot: planLocal, expect: ["flight_plan_accepted:local"] },
+      { phase: FlightPhase.Upwind, expect: ["instruct:report"] },
+      { phase: FlightPhase.Upwind, pilot: msg("position_report", null, "airborne"), expect: [] },
+    ],
+  },
+  {
+    name: "A pilot who reports base is told to report final, and cleared when there",
+    steps: [
+      { pilot: planLocal, expect: ["flight_plan_accepted:local"] },
+      { phase: FlightPhase.Downwind, pilot: msg("position_report", "23", "downwind"), expect: ["instruct:report"] },
+      { phase: FlightPhase.Base, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+      { phase: FlightPhase.Base, expect: [] },
+      { phase: FlightPhase.Final, expect: ["issue_clearance:land"] },
+    ],
+  },
+  {
+    name: "A pilot who has asked to land is not asked for intentions",
+    steps: [
+      { pilot: planTo(HARBOR), expect: ["flight_plan_accepted:Harbor Field"] },
+      { phase: FlightPhase.Base, pilot: msg("request", "23", "landing"), expect: ["issue_clearance:land"] },
+      { phase: FlightPhase.Final, expect: [] },
+    ],
+  },
+  {
+    name: "Without a flight plan nothing is queried or guided",
+    intake: false,
+    steps: [
+      { phase: FlightPhase.Crosswind, expect: [] },
+      { phase: FlightPhase.Base, expect: [] },
+    ],
+  },
+  {
     name: "Once complete the flight plan is never asked again",
     steps: [
       { pilot: heard(takeoffCall, judged({ destination: { kind: "resolved", airport: HARBOR }, rules: "VFR" })), expect: [LINE_UP] },
@@ -290,7 +393,7 @@ function runScenarios(): void {
       const phase = step.phase ?? FlightPhase.Stationary;
       const decision = decide(
         {
-          aircraft: aircraftIn(phase),
+          aircraft: { ...aircraftIn(phase), ...step.aircraft },
           airport: labAirportSingleController,
           situation: situationIn(phase, nowMs),
           style: { strictness: "normal" },

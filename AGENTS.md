@@ -330,6 +330,20 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   asking (`remindUnreadClearance`; landing is left out, a final report is not
   a request). A "lined up" statement the classifier filed as a readback of a
   pending takeoff clearance is a reminder case, not a wrong readback.
+  Flight intent (`decideFlightIntent.ts`, only with a complete flight plan and
+  no emergency, and only on a turn where nothing else was said): a plan naming
+  *another* airport plus pattern flying (crosswind, downwind, base, final) or a
+  heading more than 100 degrees off the bearing to the destination beyond the
+  pattern gets one "Say intentions" (`intentionsQueried`). That reply, and only
+  that one, is read by the intake extractor again (`awaitingIntentions`): a
+  destination replaces the plan (one the directory cannot place is taken as
+  spoken), "staying in the pattern" makes it local, anything else leaves it. A
+  pilot who has asked for pattern entry or landing is not queried. With a
+  *local* plan the tower acts unasked: "report downwind"/"report base" for the
+  next leg when none is expected (lift-off completes the takeoff clearance),
+  and the landing clearance on base (on final if the pilot was told to report
+  final). Without intake (the default) none of this happens. Touch-and-go is
+  not distinguished from a full stop yet: the clearance is "cleared to land".
   Remarks (`engine/remarks.ts`) are optional flavor appended to a plain
   reply (`issue_clearance`/`instruct`/`advise`/`acknowledge`) only when:
   not strict, no emergency, past a 120 s gap since the last remark, once per

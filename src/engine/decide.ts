@@ -3,6 +3,7 @@ import { EngineState } from "../domain/EngineState";
 import { attachRemark } from "./remarks";
 import { decideEvents } from "./decideEvents";
 import { decideTick } from "./decideTick";
+import { decideFlightIntent } from "./decideFlightIntent";
 import { decidePilotMessage } from "./decidePilotMessage";
 import { ask } from "./intentBuilders";
 import { syncPosition } from "./positions";
@@ -29,6 +30,16 @@ export const decide = (
 
   apply(decideEvents(ctx, state, events));
   apply(decideTick(ctx, state));
+
+  // Only when nothing else was said this turn: a pilot who has just been
+  // answered is not also given the next instruction.
+  if (intents.length === 0) {
+    const flightIntent = decideFlightIntent(ctx, state);
+
+    if (flightIntent) {
+      apply(flightIntent);
+    }
+  }
 
   return attachRemark(ctx, state, intents, events);
 };

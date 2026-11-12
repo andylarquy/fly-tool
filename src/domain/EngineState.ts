@@ -21,5 +21,7 @@ export interface EngineState {
   airspaceEnteredAtMs?: number;
   emergency?: EmergencyState;
   intake?: FlightIntake;
+  intentionsQueried?: boolean;
+  awaitingIntentions?: boolean;
   deferred?: PilotMessage;
 }

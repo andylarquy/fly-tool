@@ -14,7 +14,8 @@ export const isIntakeComplete = (intake: FlightIntake): boolean =>
   intake.abandoned === true || (intake.destination !== undefined && intake.rules !== undefined);
 
 export const needsIntake = (state: EngineState): boolean =>
-  state.intake !== undefined && !isIntakeComplete(state.intake);
+  state.intake !== undefined &&
+  (!isIntakeComplete(state.intake) || state.awaitingIntentions === true);
 
 const squash = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -29,6 +30,7 @@ const applyDestination = (
   ctx: DecisionContext,
   intake: FlightIntake,
   judgement: DestinationJudgement,
+  takeAsSpoken: boolean,
 ): { intake: FlightIntake; clarify?: string[] } => {
   switch (judgement.kind) {
     case "resolved": {
@@ -58,7 +60,7 @@ const applyDestination = (
     // it is a real place missing from our data (or a speech-to-text habit), so
     // it is taken as spoken instead of asking forever.
     case "unknown": {
-      const same = squash(judgement.text) === intake.unrecognized;
+      const same = takeAsSpoken || squash(judgement.text) === intake.unrecognized;
 
       return same
         ? { intake: { ...intake, destination: { name: judgement.text }, unrecognized: undefined } }
@@ -91,9 +93,16 @@ export const applyIntake = (
   replay: (state: EngineState, deferred: PilotMessage) => Decision,
 ): IntakeResult => {
   const before = state.intake;
+  // The controller asked a pilot with a complete plan for intentions: the next
+  // reply may change it, and is the only one read that way.
+  const reopened = state.awaitingIntentions === true;
 
-  if (!before || isIntakeComplete(before)) {
+  if (!before || (isIntakeComplete(before) && !reopened)) {
     return { state };
+  }
+
+  if (reopened) {
+    state = { ...state, awaitingIntentions: undefined };
   }
 
   const heard = message.intake;
@@ -104,7 +113,7 @@ export const applyIntake = (
   // A destination the pilot named always wins: "local" is the model's guess
   // about a transmission, and it over-reports.
   if (heard?.destination) {
-    const applied = applyDestination(ctx, intake, heard.destination);
+    const applied = applyDestination(ctx, intake, heard.destination, reopened);
 
     intake = applied.intake;
     clarify = applied.clarify;
@@ -128,6 +137,10 @@ export const applyIntake = (
       heard.destination !== undefined);
 
   if (!gaveAnything) {
+    if (reopened) {
+      return { state };
+    }
+
     if (!gated) {
       return { state };
     }
@@ -157,7 +170,11 @@ export const applyIntake = (
       state: next,
       decision: {
         intents: [{ type: "intake_clarify", options: clarify }],
-        state: { ...next, intake: { ...intake, asked: intake.asked + 1 } },
+        state: {
+          ...next,
+          intake: { ...intake, asked: intake.asked + 1 },
+          ...(reopened ? { awaitingIntentions: true } : {}),
+        },
       },
     };
   }
