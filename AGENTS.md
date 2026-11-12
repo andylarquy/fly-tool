@@ -330,6 +330,12 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   asking (`remindUnreadClearance`; landing is left out, a final report is not
   a request). A "lined up" statement the classifier filed as a readback of a
   pending takeoff clearance is a reminder case, not a wrong readback.
+  Requests that cannot be what they sound like: the classifier sees only the
+  words, so "LV-ETS for touch and goes" comes back as a landing request. A
+  landing or pattern-entry request from an aircraft that is on the ground and
+  not on the landing roll is answered as a departure request
+  (`asDepartureFromTheGround`, decided by the telemetry, before the
+  ground/tower routing): from the ramp it gets a taxi route, not a handoff.
   Flight intent (`decideFlightIntent.ts`, only with a complete flight plan and
   no emergency, and only on a turn where nothing else was said): a plan naming
   *another* airport plus pattern flying (crosswind, downwind, base, final) or a

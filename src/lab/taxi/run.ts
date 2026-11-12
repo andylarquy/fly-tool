@@ -335,6 +335,12 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "Asking for touch and goes from the ramp gets a taxi instruction, not a handoff to tower",
+    steps: [
+      { position: A.rampSpot, pilot: msg("request", null, "landing"), expect: [taxiToRunway23] },
+    ],
+  },
+  {
     name: "Ready for departure from the ramp gets a taxi instruction, not line up",
     steps: [
       { position: A.rampSpot, pilot: msg("request", null, "takeoff"), expect: [taxiToRunway23] },

@@ -500,6 +500,18 @@ const isTaxiReadback = (state: EngineState, message: PilotMessage): boolean =>
   (message.type === "request" || message.type === "other" || message.type === "position_report") &&
   findPendingReadback(state)?.kind === "taxi";
 
+// The classifier only sees the words, so "for touch and goes" comes back as a
+// landing request. An aircraft that is on the ground and not rolling out from a
+// landing cannot be asking to land or to enter the pattern: it wants to depart
+// (for circuits), and is answered as a departure.
+const asDepartureFromTheGround = (ctx: DecisionContext, message: PilotMessage): PilotMessage =>
+  message.type === "request" &&
+  (message.subject === "landing" || message.subject === "pattern_entry") &&
+  ctx.situation.onGround &&
+  ctx.situation.phase !== FlightPhase.LandingRoll
+    ? { ...message, subject: "takeoff" }
+    : message;
+
 export const decidePilotMessage = (
   ctx: DecisionContext,
   previous: EngineState,
@@ -514,7 +526,7 @@ export const decidePilotMessage = (
     ? { ...heard, type: "readback" }
     : heard.type === "readback" && isOnNamedLeg(heard.subject, ctx.situation.phase)
       ? { ...heard, type: "position_report" }
-      : heard;
+      : asDepartureFromTheGround(ctx, heard);
 
   if (message.type === "emergency" || (state.emergency && hasEmergencyDetails(message))) {
     return decideEmergency(ctx, state, message);

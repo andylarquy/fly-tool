@@ -252,6 +252,18 @@ const scenarios: EngineScenario[] = [
     ],
   },
   {
+    name: "A landing request from an aircraft stationary on the ground is a departure request",
+    steps: [{ atMs: 0, phase: P.Stationary, pilot: msg("request", null, "landing"), expect: [LINE_UP] }],
+  },
+  {
+    name: "So is a pattern entry request from the ground",
+    steps: [{ atMs: 0, phase: P.Taxiing, pilot: msg("request", null, "pattern_entry"), expect: [LINE_UP] }],
+  },
+  {
+    name: "A landing request on the landing roll is still about landing",
+    steps: [{ atMs: 0, phase: P.LandingRoll, pilot: msg("request", "23", "landing"), expect: ["query:say_again"] }],
+  },
+  {
     name: "A request is never second-guessed by the hold-short report rule",
     steps: [
       { atMs: 0, phase: P.Taxiing, pilot: msg("request", "23", "hold_short"), expect: [LINE_UP] },
