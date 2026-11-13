@@ -338,9 +338,14 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   again"; "lined up" said from the ramp, taxiway or hold line with no line-up
   or takeoff clearance is queried ("Confirm lined up, I show you holding
   short") even if filed as a readback; "report on downwind" repeated back
-  while the aircraft is still on crosswind (the model files it as a position
-  report) is silent, unless the aircraft is already turning onto that leg or
-  the claim is final (`isClaimAhead`). A pilot should read back "report
+  while the aircraft is still well short of it (the model files it as a
+  position report) is silent (`isClaimPremature` in `pattern.ts`). Pilots
+  report a little early, so the next leg is believed within reach of the turn:
+  downwind from 200 ft below pattern altitude, base from 1500 ft before abeam
+  the threshold, crosswind from 1000 ft before the runway end, or once the
+  aircraft is turning onto it (`pendingPhase`); a claim two legs ahead of an
+  expected report is an echo whatever the altitude, and a claim of final is
+  always believed. A pilot should read back "report
   downwind" and then report it; both are fine. A prompt tweak to fix the
   readback case moved other samples the wrong way (two position reports
   broke), so it is left to the engine.

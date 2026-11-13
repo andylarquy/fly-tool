@@ -4,6 +4,7 @@ import { Strictness } from "../../domain/ControllerStyle";
 import { FlightEvent } from "../../domain/FlightEvent";
 import { FlightPhase } from "../../domain/FlightPhase";
 import { PilotMessage } from "../../domain/PilotMessage";
+import { RunwayRelativePosition } from "../../domain/Situation";
 import { labAirportSingleController } from "../airports";
 import { aircraftIn, label, msg, situationIn } from "./helpers";
 
@@ -14,6 +15,7 @@ interface Step {
   phase: FlightPhase;
   holdingShortRunway?: string;
   pendingPhase?: FlightPhase;
+  geometry?: Partial<RunwayRelativePosition>;
   pilot?: Heard;
   events?: FlightEvent[];
   expect: string[];
@@ -285,14 +287,43 @@ const scenarios: EngineScenario[] = [
     ],
   },
   {
-    name: "Repeating 'report downwind' while still on crosswind is not a report, and the real one still is",
+    name: "Repeating 'report downwind' back while still far from the turn is not a report; the real one is",
     steps: [
       { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
       { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
-      { atMs: 20000, phase: P.Crosswind, pilot: msg("position_report", null, "downwind"), expect: [] },
-      { atMs: 40000, phase: P.Downwind, pilot: msg("position_report", "23", "downwind"), expect: ["instruct:report"] },
-      { atMs: 60000, phase: P.Downwind, pilot: msg("position_report", null, "base"), expect: [] },
-      { atMs: 70000, phase: P.Base, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+      { atMs: 10000, phase: P.Upwind, geometry: { aglFeet: 300, alongFeet: 4000 }, pilot: msg("position_report", null, "downwind"), expect: [] },
+      { atMs: 20000, phase: P.Crosswind, geometry: { aglFeet: 500, alongFeet: 7000 }, pilot: msg("position_report", null, "downwind"), expect: [] },
+      { atMs: 40000, phase: P.Downwind, geometry: { aglFeet: 1000, alongFeet: 5000 }, pilot: msg("position_report", "23", "downwind"), expect: ["instruct:report"] },
+      { atMs: 60000, phase: P.Downwind, geometry: { aglFeet: 1000, alongFeet: 5000 }, pilot: msg("position_report", null, "base"), expect: [] },
+      { atMs: 70000, phase: P.Base, geometry: { aglFeet: 800, alongFeet: -3000 }, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+    ],
+  },
+  {
+    name: "A leg reported a little early, near the turn, is believed",
+    steps: [
+      { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
+      { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Crosswind, geometry: { aglFeet: 900, alongFeet: 7300 }, pilot: msg("position_report", null, "downwind"), expect: ["instruct:report"] },
+      { atMs: 40000, phase: P.Downwind, geometry: { aglFeet: 1000, alongFeet: 1000 }, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+    ],
+  },
+  {
+    name: "The thresholds are on either side of the turn, not past it",
+    steps: [
+      { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
+      { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Crosswind, geometry: { aglFeet: 790, alongFeet: 7300 }, pilot: msg("position_report", null, "downwind"), expect: [] },
+      { atMs: 21000, phase: P.Crosswind, geometry: { aglFeet: 800, alongFeet: 7300 }, pilot: msg("position_report", null, "downwind"), expect: ["instruct:report"] },
+      { atMs: 40000, phase: P.Downwind, geometry: { aglFeet: 1000, alongFeet: 1600 }, pilot: msg("position_report", null, "base"), expect: [] },
+      { atMs: 41000, phase: P.Downwind, geometry: { aglFeet: 1000, alongFeet: 1500 }, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+    ],
+  },
+  {
+    name: "Closeness to a turn does not make a claim two legs ahead a report",
+    steps: [
+      { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
+      { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 10000, phase: P.Upwind, geometry: { aglFeet: 950, alongFeet: 3000 }, pilot: msg("position_report", null, "downwind"), expect: [] },
     ],
   },
   {
@@ -300,7 +331,7 @@ const scenarios: EngineScenario[] = [
     steps: [
       { atMs: -2000, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },
       { atMs: 0, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
-      { atMs: 20000, phase: P.Crosswind, pendingPhase: P.Downwind, pilot: msg("position_report", null, "downwind"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Crosswind, geometry: { aglFeet: 400, alongFeet: 7300 }, pendingPhase: P.Downwind, pilot: msg("position_report", null, "downwind"), expect: ["instruct:report"] },
     ],
   },
   {
@@ -407,6 +438,9 @@ function runEngineReplay(): void {
           airport: labAirportSingleController,
           situation: {
             ...situationIn(step.phase, step.atMs, step.holdingShortRunway),
+            ...(step.geometry
+              ? { geometry: { ...situationIn(step.phase, step.atMs).geometry, ...step.geometry } }
+              : {}),
             ...(step.pendingPhase ? { pendingPhase: { phase: step.pendingPhase, sinceMs: step.atMs - 1000 } } : {}),
           },
           style: { strictness: scenario.strictness ?? "normal" },

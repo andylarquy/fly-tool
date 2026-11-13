@@ -23,7 +23,7 @@ import { ask, clear, instructReport, say, silent } from "./intentBuilders";
 import {
   asReportPoint,
   isOnNamedLeg,
-  isClaimAhead,
+  isClaimPremature,
   isClaimCompatible,
   nextReportForPhase,
   reportAfter,
@@ -290,30 +290,37 @@ const decideReadback = (
 };
 
 const decidePositionReport = (
-  { situation }: DecisionContext,
+  ctx: DecisionContext,
   state: EngineState,
   message: PilotMessage,
 ): Decision => {
+  const { situation } = ctx;
   const { phase, observedAtMs } = situation;
   const claimed = asReportPoint(message.subject);
 
   if (claimed) {
+    // "Report on downwind" said back to the controller while still well short
+    // of it is not a report. (The small model files it as one.) Nor is a leg
+    // the controller asked for, claimed from two legs away: more likely an echo
+    // than a false report. A pilot close to the turn, or turning, is reporting;
+    // so is any claim of final.
+    if (
+      claimed !== "final" &&
+      state.expectedReport === claimed &&
+      isClaimPremature(claimed, phase, situation.pendingPhase?.phase, {
+        geometry: situation.geometry,
+        runwayLengthFeet: runwayOf(ctx, state).lengthFeet,
+        patternAltitudeFeetAgl: ctx.airport.patternAltitudeFeetAgl,
+      })
+    ) {
+      return silent(state);
+    }
+
     if (!isClaimCompatible(claimed, phase)) {
       return say(
         { type: "query", query: "confirm_position", claimed, observed: phase },
         state,
       );
-    }
-
-    // "Report on downwind" said back to the controller while still on
-    // crosswind is not a report. (The small model files it as one.) A pilot
-    // already turning onto the leg is, and so is any claim of final.
-    if (
-      claimed !== "final" &&
-      state.expectedReport === claimed &&
-      isClaimAhead(claimed, phase, situation.pendingPhase?.phase)
-    ) {
-      return silent(state);
     }
 
     if (claimed === "final" && !findActive(state, LANDING_KINDS)) {

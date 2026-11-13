@@ -1,6 +1,7 @@
 import { ReportPoint } from "../domain/AtcIntent";
 import { FlightPhase } from "../domain/FlightPhase";
 import { PilotMessageSubject } from "../domain/PilotMessage";
+import { RunwayRelativePosition } from "../domain/Situation";
 
 const REPORT_POINTS: readonly ReportPoint[] = [
   "crosswind",
@@ -51,17 +52,60 @@ export const isOnNamedLeg = (subject: PilotMessageSubject, phase: FlightPhase): 
   );
 };
 
-// The claim names the leg after the one the aircraft is on, and the aircraft
-// is not yet turning onto it: the pilot is repeating the instruction to report
-// it, or is ahead of themselves, not reporting.
-export const isClaimAhead = (
+const LEG_ORDER: Partial<Record<FlightPhase, number>> = {
+  [FlightPhase.Upwind]: 0,
+  [FlightPhase.Crosswind]: 1,
+  [FlightPhase.Downwind]: 2,
+  [FlightPhase.Base]: 3,
+  [FlightPhase.Final]: 4,
+};
+
+// Pilots report a leg a little before reaching it, as they come up to the
+// turn, so a claim for the next leg is believed when the aircraft is this
+// close to where the turn is made.
+const EARLY_CROSSWIND_ALONG_FEET = 1000;
+const EARLY_DOWNWIND_ALTITUDE_FEET = 200;
+const EARLY_BASE_ALONG_FEET = 1500;
+
+export interface PatternPlace {
+  geometry: RunwayRelativePosition;
+  runwayLengthFeet: number;
+  patternAltitudeFeetAgl: number;
+}
+
+const isNearTheTurn = (claimed: ReportPoint, { geometry, runwayLengthFeet, patternAltitudeFeetAgl }: PatternPlace): boolean => {
+  switch (claimed) {
+    case "crosswind":
+      return geometry.alongFeet >= runwayLengthFeet - EARLY_CROSSWIND_ALONG_FEET;
+    case "downwind":
+      return geometry.aglFeet >= patternAltitudeFeetAgl - EARLY_DOWNWIND_ALTITUDE_FEET;
+    case "base":
+      return geometry.alongFeet <= EARLY_BASE_ALONG_FEET;
+    case "final":
+      return true;
+  }
+};
+
+// The claim names a leg the aircraft has not reached and is not close to: the
+// pilot is repeating the instruction to report it (the small model files that
+// as a position report) or is well ahead of themselves. A pilot already
+// turning onto the leg, or within reach of the turn onto the very next one,
+// is reporting.
+export const isClaimPremature = (
   claimed: ReportPoint,
   phase: FlightPhase,
-  pending?: FlightPhase,
-): boolean =>
-  PHASE_OF_POINT[claimed] !== phase &&
-  pending !== PHASE_OF_POINT[claimed] &&
-  isClaimCompatible(claimed, phase);
+  pending: FlightPhase | undefined,
+  place: PatternPlace,
+): boolean => {
+  const current = LEG_ORDER[phase];
+  const ahead = current === undefined ? 0 : (LEG_ORDER[PHASE_OF_POINT[claimed]] ?? 0) - current;
+
+  return (
+    ahead > 0 &&
+    pending !== PHASE_OF_POINT[claimed] &&
+    !(ahead === 1 && isNearTheTurn(claimed, place))
+  );
+};
 
 export const asReportPoint = (
   subject: PilotMessageSubject,
