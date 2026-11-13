@@ -1,7 +1,9 @@
 import { ReportPoint } from "../domain/AtcIntent";
 import { FlightPhase } from "../domain/FlightPhase";
 import { PilotMessageSubject } from "../domain/PilotMessage";
-import { RunwayRelativePosition } from "../domain/Situation";
+import { Runway } from "../domain/Airport";
+import { isWithinReach, Motion } from "../situation/captureVolume";
+import { offsetFromPoint, patternPointFor } from "./patternPoints";
 
 const REPORT_POINTS: readonly ReportPoint[] = [
   "crosswind",
@@ -60,31 +62,24 @@ const LEG_ORDER: Partial<Record<FlightPhase, number>> = {
   [FlightPhase.Final]: 4,
 };
 
-// Pilots report a leg a little before reaching it, as they come up to the
-// turn, so a claim for the next leg is believed when the aircraft is this
-// close to where the turn is made.
-const EARLY_CROSSWIND_ALONG_FEET = 1000;
-const EARLY_DOWNWIND_ALTITUDE_FEET = 200;
-const EARLY_BASE_ALONG_FEET = 1500;
-
 export interface PatternPlace {
-  geometry: RunwayRelativePosition;
-  runwayLengthFeet: number;
+  aircraft: { alongFeet: number; crossFeet: number; aglFeet: number };
+  motion: Motion;
+  runway: Runway;
   patternAltitudeFeetAgl: number;
+  leadSeconds: number;
 }
 
-const isNearTheTurn = (claimed: ReportPoint, { geometry, runwayLengthFeet, patternAltitudeFeetAgl }: PatternPlace): boolean => {
-  switch (claimed) {
-    case "crosswind":
-      return geometry.alongFeet >= runwayLengthFeet - EARLY_CROSSWIND_ALONG_FEET;
-    case "downwind":
-      return geometry.aglFeet >= patternAltitudeFeetAgl - EARLY_DOWNWIND_ALTITUDE_FEET;
-    case "base":
-      return geometry.alongFeet <= EARLY_BASE_ALONG_FEET;
-    case "final":
-      return true;
-  }
-};
+// Pilots report a leg a little before reaching it, as they come up to the
+// turn. The aircraft counts as there when it is within reach of the point
+// where the leg begins (see `captureVolume`: a faster or bigger aircraft gets
+// more room, a more relaxed controller gives more lead).
+const isWithinReachOfLeg = (leg: ReportPoint, place: PatternPlace): boolean =>
+  isWithinReach(
+    offsetFromPoint(place.aircraft, patternPointFor(leg, place.runway, place.patternAltitudeFeetAgl)),
+    place.motion,
+    place.leadSeconds,
+  );
 
 // The claim names a leg the aircraft has not reached and is not close to: the
 // pilot is repeating the instruction to report it (the small model files that
@@ -103,7 +98,7 @@ export const isClaimPremature = (
   return (
     ahead > 0 &&
     pending !== PHASE_OF_POINT[claimed] &&
-    !(ahead === 1 && isNearTheTurn(claimed, place))
+    !(ahead === 1 && isWithinReachOfLeg(claimed, place))
   );
 };
 

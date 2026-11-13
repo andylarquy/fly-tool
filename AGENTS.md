@@ -120,6 +120,10 @@ doesn't have real situational grounding yet.
   and touchdown once, a gentle touchdown rate), and tests `FlightSession` with
   a slow fake pipeline (ticks dropped while a turn runs, pilot lines in order,
   telemetry read when the turn runs, failures survived, stop saves once).
+- `npm run lab:capture` — build + run `src/lab/capture/run.js`. Deterministic:
+  the capture volume (size, speed, lead, vertical band, ground disc), the
+  pattern reference points, and that each leg is within reach of the end of the
+  previous simulated stage. Exits non-zero on any failure.
 - `npm run lab:memory` — build + run `src/lab/memory/memory.js`. Deterministic
   (no Ollama, fixed clock): familiarity/strictness table, the remark rules
   through `decide`, record keeping, and a `JsonPilotRecordStore` round trip in
@@ -340,12 +344,23 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   short") even if filed as a readback; "report on downwind" repeated back
   while the aircraft is still well short of it (the model files it as a
   position report) is silent (`isClaimPremature` in `pattern.ts`). Pilots
-  report a little early, so the next leg is believed within reach of the turn:
-  downwind from 200 ft below pattern altitude, base from 1500 ft before abeam
-  the threshold, crosswind from 1000 ft before the runway end, or once the
-  aircraft is turning onto it (`pendingPhase`); a claim two legs ahead of an
-  expected report is an echo whatever the altitude, and a claim of final is
-  always believed. A pilot should read back "report
+  report a little early, so the next leg is believed when the aircraft is
+  within reach of the point where it begins, or already turning onto it
+  (`pendingPhase`); a claim two legs ahead of an expected report is an echo
+  wherever the aircraft is, and a claim of final is always believed.
+  "Within reach" is a capture volume (`situation/captureVolume.ts`, pure, no
+  heading): a cylinder around a reference point whose radius is a base plus the
+  wingspan plus the distance flown in a lead time at the current ground speed,
+  and whose half-height is a base plus the vertical speed times the lead time
+  (a flat disc on the ground). The lead is 8/15/25 s for a strict/normal/relaxed
+  controller, so size, speed and strictness change the answer without any rule
+  naming them. The pattern's reference points (`engine/patternPoints.ts`) are
+  the four corners, nominal (4500 ft wide) and mirrored by pattern side; the
+  volume absorbs how pilots really fly it. `AircraftState.wingspanFeet` is
+  optional (default 36 ft, a light single). Nothing but the pattern uses
+  volumes yet; hold lines, off-route and locate radii are still their own
+  constants and should move onto this later. `npm run lab:capture` tests it,
+  including against the simulated flight's stage ends. A pilot should read back "report
   downwind" and then report it; both are fine. A prompt tweak to fix the
   readback case moved other samples the wrong way (two position reports
   broke), so it is left to the engine.
@@ -660,6 +675,8 @@ taxiways, a tower and ground frequency):
   as CTAF (a known navdata problem). With either missing the engine falls back
   to one controller. Approach/departure/center/ATIS frequencies are decoded but
   not used yet.
+- Wingspan (for `AircraftState.wingspanFeet`, a SimVar such as `WING SPAN`) is
+  not read yet; the engine assumes a light single.
 - AI traffic fields;
   `PLANE TOUCHDOWN NORMAL VELOCITY`; wind and pressure SimVars.
 

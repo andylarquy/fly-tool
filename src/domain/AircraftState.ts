@@ -11,4 +11,5 @@ export interface AircraftState {
   com1FrequencyMhz?: number;
   tailNumber?: string;
   simTimeSeconds?: number;
+  wingspanFeet?: number;
 }

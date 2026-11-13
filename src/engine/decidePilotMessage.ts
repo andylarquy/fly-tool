@@ -29,6 +29,7 @@ import {
   reportAfter,
 } from "./pattern";
 import { holdingShortRunway } from "../taxi/routing";
+import { leadSecondsFor } from "../situation/captureVolume";
 import { Decision, DecisionContext } from "./decisionTypes";
 import { applyIntake } from "./decideIntake";
 import { handOffTo, hasSeparatePositions, isTunedTo, positionForRequest } from "./positions";
@@ -308,9 +309,16 @@ const decidePositionReport = (
       claimed !== "final" &&
       state.expectedReport === claimed &&
       isClaimPremature(claimed, phase, situation.pendingPhase?.phase, {
-        geometry: situation.geometry,
-        runwayLengthFeet: runwayOf(ctx, state).lengthFeet,
+        aircraft: situation.geometry,
+        motion: {
+          groundSpeedKnots: ctx.aircraft.groundSpeed,
+          verticalSpeedFeetPerMinute: ctx.aircraft.verticalSpeedFeetPerMinute,
+          onGround: ctx.aircraft.isOnGround,
+          wingspanFeet: ctx.aircraft.wingspanFeet,
+        },
+        runway: runwayOf(ctx, state),
         patternAltitudeFeetAgl: ctx.airport.patternAltitudeFeetAgl,
+        leadSeconds: leadSecondsFor(ctx.style.strictness),
       })
     ) {
       return silent(state);
