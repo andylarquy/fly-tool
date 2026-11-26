@@ -90,6 +90,7 @@ export const labAirport: Airport = {
     { type: "atis", frequencyMhz: 127.6, name: "Lab Field ATIS" },
     { type: "ground", frequencyMhz: 121.9, name: "Lab Field Ground" },
     { type: "tower", frequencyMhz: 118.1, name: "Lab Field Tower" },
+    { type: "departure", frequencyMhz: 119.5, name: "Lab Approach" },
   ],
 };
 

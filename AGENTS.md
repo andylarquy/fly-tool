@@ -124,6 +124,11 @@ doesn't have real situational grounding yet.
   the capture volume (size, speed, lead, vertical band, ground disc), the
   pattern reference points, and that each leg is within reach of the end of the
   previous simulated stage. Exits non-zero on any failure.
+- `npm run lab:departure` — build + run `src/lab/departure/run.js`.
+  Deterministic: squawk assignment (format, reserved codes, variety), the
+  release rules (who is let go and when, the next frequency, once only,
+  emergencies, local flights) and the simulated departure leaving the pattern
+  outbound and the airspace once. Exits non-zero on any failure.
 - `npm run lab:memory` — build + run `src/lab/memory/memory.js`. Deterministic
   (no Ollama, fixed clock): familiarity/strictness table, the remark rules
   through `decide`, record keeping, and a `JsonPilotRecordStore` round trip in
@@ -399,6 +404,20 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   on (after lift-off the tower again says "report downwind"). Not
   distinguished yet: a pilot who asks for a full stop during circuits (it
   needs a language signal, not a word list) still gets the touch and go.
+  Leaving the area (`releaseDeparture` in `decideFlightIntent.ts`): a pilot
+  with a complete plan to *another* airport who has taken off from here (a
+  completed takeoff clearance) and is now outbound or transiting beyond the
+  pattern is let go once: `release` ("Squawk 4521, contact departure 119.5." or
+  "..., frequency change approved." when the airport lists no departure or
+  approach frequency). Not while they are flying the wrong way and have just
+  been asked for intentions (`awaitingIntentions`: they are released after
+  they answer), not after asking to join the pattern or land, not in an
+  emergency, never twice (`released`). The squawk (`engine/squawk.ts`) is
+  code, not the model: four octal digits from a hash of the flight's clock,
+  never a reserved code (0000, 1200, 2000, 7000, 7500, 7600, 7700) nor one
+  ending in 00. A readback of the release is silent (a frequency change), so a
+  wrong squawk read back is not caught yet, and no SimVar for the transponder
+  is read, so the controller cannot tell whether the code was set.
   Remarks (`engine/remarks.ts`) are optional flavor appended to a plain
   reply (`issue_clearance`/`instruct`/`advise`/`acknowledge`) only when:
   not strict, no emergency, past a 120 s gap since the last remark, once per

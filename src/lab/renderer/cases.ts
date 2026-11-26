@@ -12,6 +12,23 @@ export interface RenderCase {
 
 export const renderCases: RenderCase[] = [
   {
+    name: "Release with a squawk and the next frequency",
+    intents: [{ type: "release", squawk: "4521", contact: { type: "departure", frequencyMhz: 119.5 } }],
+    expectations: {
+      responseRequired: true,
+      requiredConcepts: ["squawk 4521", "departure", "119.5"],
+    },
+  },
+  {
+    name: "Release with a squawk and no next frequency",
+    intents: [{ type: "release", squawk: "4521" }],
+    expectations: {
+      responseRequired: true,
+      requiredConcepts: ["squawk 4521", "frequency change approved"],
+      forbiddenPatterns: ["contact"],
+    },
+  },
+  {
     name: "Line up and wait",
     intents: [{ type: "issue_clearance", clearance: "line_up_and_wait", runway: "23" }],
     expectations: {

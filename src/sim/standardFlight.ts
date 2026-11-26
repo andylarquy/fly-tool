@@ -134,6 +134,15 @@ export const touchAndGoStage: FlightStage = stage(
   ],
 );
 
+// Straight out along the extended centerline instead of turning crosswind, to
+// well past the pattern and the airspace: a pilot bound elsewhere.
+export const departureStage: FlightStage = stage(
+  "depart",
+  "climb straight out and leave the pattern",
+  a(6000, 0, 600, 0, 600, 74),
+  [a(15000, 0, 1400, 0, 500, 82), a(30000, 0, 2200, 0, 400, 90), a(45000, 0, 3000, 0, 300, 95)],
+);
+
 export const startOfFlight = RAMP;
 
 export const stageIndexOf = (name: string): number =>

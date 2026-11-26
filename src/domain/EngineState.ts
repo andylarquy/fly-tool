@@ -22,6 +22,7 @@ export interface EngineState {
   emergency?: EmergencyState;
   intake?: FlightIntake;
   circuits?: boolean;
+  released?: boolean;
   intentionsQueried?: boolean;
   awaitingIntentions?: boolean;
   deferred?: PilotMessage;

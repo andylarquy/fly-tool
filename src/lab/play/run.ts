@@ -8,7 +8,7 @@ import { DEFAULT_PILOT_PROFILE } from "../../domain/defaultPilot";
 import { JsonPilotRecordStore } from "../../memory/jsonPilotRecordStore";
 import { createPilotRecord } from "../../memory/recordKeeping";
 import { PipelineTurn } from "../../pipeline/atcPipeline";
-import { stageIndexOf, standardFlight, startOfFlight, touchAndGoStage } from "../../sim/standardFlight";
+import { departureStage, stageIndexOf, standardFlight, startOfFlight, touchAndGoStage } from "../../sim/standardFlight";
 import { SimulatedSimulator } from "../../sim/simulatedSimulator";
 import { labAirport, labTower } from "../airports";
 import { labDirectory } from "../directoryFixture";
@@ -35,6 +35,8 @@ Commands (start with /):
                    the duration it says: the aircraft is not there until it arrives)
   /go              run the stage under way to its end, or, if none is, the next
                    stage, every second through the pipeline
+  /depart          after take-off, climb straight out and leave the pattern
+                   (instead of the circuit), run to the end like /go
   /stages          list the stages and where you are
   /jump <stage>    put the aircraft at the start of a stage (name or number)
   /advance <s>     fast-forward s simulated seconds, one tick per second
@@ -226,6 +228,29 @@ async function main(): Promise<void> {
           show(`Stage ${running.number} complete: ${stage.name}.`);
         }
 
+        return;
+      }
+      case "depart": {
+        if (simulator.busy || nextStage !== stageIndexOf("crosswind")) {
+          show("/depart is for just after take-off, with no stage under way (stage 3 done).");
+          return;
+        }
+
+        const seconds = Math.round(departureStage.path.reduce((total, leg) => total + leg.seconds, 0));
+
+        simulator.enqueue(departureStage.path);
+        running = { number: nextStage + 1, name: departureStage.name };
+        nextStage = standardFlight.length;
+        show(`Departure: ${departureStage.description} (about ${seconds} s)`);
+        fastForwarding = true;
+
+        while (simulator.busy) {
+          advance(1);
+          await session.idle();
+        }
+
+        fastForwarding = false;
+        show(`Departure complete.`);
         return;
       }
       case "stages":

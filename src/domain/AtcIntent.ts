@@ -62,4 +62,9 @@ export type AtcIntent =
     }
   | { type: "intake_question"; ask: "destination" | "rules" | "both" }
   | { type: "intake_clarify"; options: string[] }
-  | { type: "flight_plan_accepted"; destination: string; local: boolean };
+  | { type: "flight_plan_accepted"; destination: string; local: boolean }
+  | {
+      type: "release";
+      squawk: string;
+      contact?: { type: "departure" | "approach"; frequencyMhz: number };
+    };

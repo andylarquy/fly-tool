@@ -48,6 +48,8 @@ export const label = (intent: AtcIntent): string => {
       return `intake_question:${intent.ask}`;
     case "flight_plan_accepted":
       return `flight_plan_accepted:${intent.local ? "local" : intent.destination}`;
+    case "release":
+      return `release:${intent.contact ? `${intent.contact.type} ${intent.contact.frequencyMhz}` : "-"}`;
     case "intake_clarify":
       return `intake_clarify:${intent.options.join("|")}`;
     case "check_in_reply":

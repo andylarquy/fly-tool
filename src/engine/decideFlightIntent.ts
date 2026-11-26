@@ -6,6 +6,7 @@ import { Decision, DecisionContext } from "./decisionTypes";
 import { isIntakeComplete } from "./decideIntake";
 import { clear, instructReport, say } from "./intentBuilders";
 import { nextReportForPhase } from "./pattern";
+import { assignSquawk } from "./squawk";
 
 const WRONG_WAY_DEGREES = 100;
 const ARRIVAL_KINDS = ["pattern_entry" as const, "land" as const, "touch_and_go" as const];
@@ -36,6 +37,43 @@ const queryOddFlying = (ctx: DecisionContext, state: EngineState): Decision | un
   return say(
     { type: "query", query: "say_intentions" },
     { ...state, intentionsQueried: true, awaitingIntentions: true },
+  );
+};
+
+const RELEASE_PHASES = [FlightPhase.Outbound, FlightPhase.Transiting];
+const NEXT_CONTROLLERS = ["departure" as const, "approach" as const];
+
+// A pilot bound elsewhere who has taken off from here and is now clear of the
+// pattern is let go: a squawk for the flight and, if the airport has one, the
+// frequency of whoever takes them next.
+const releaseDeparture = (ctx: DecisionContext, state: EngineState): Decision | undefined => {
+  const tookOffHere = state.clearances.some((c) => c.kind === "takeoff" && c.status === "completed");
+
+  // A pilot just asked what they intend to do is let go once they have said.
+  if (
+    state.released ||
+    state.awaitingIntentions ||
+    ctx.situation.onGround ||
+    !RELEASE_PHASES.includes(ctx.situation.phase) ||
+    !tookOffHere ||
+    findActive(state, ARRIVAL_KINDS)
+  ) {
+    return undefined;
+  }
+
+  const next = NEXT_CONTROLLERS.map((type) => ctx.airport.frequencies?.find((f) => f.type === type)).find(
+    (frequency) => frequency !== undefined,
+  );
+
+  return say(
+    {
+      type: "release",
+      squawk: assignSquawk(ctx.memory?.epochMs ?? ctx.situation.observedAtMs),
+      ...(next && (next.type === "departure" || next.type === "approach")
+        ? { contact: { type: next.type, frequencyMhz: next.frequencyMhz } }
+        : {}),
+    },
+    { ...state, released: true },
   );
 };
 
@@ -70,5 +108,7 @@ export const decideFlightIntent = (ctx: DecisionContext, state: EngineState): De
     return undefined;
   }
 
-  return plan.destination.local ? guidePatternWork(ctx, state) : queryOddFlying(ctx, state);
+  return plan.destination.local
+    ? guidePatternWork(ctx, state)
+    : (queryOddFlying(ctx, state) ?? releaseDeparture(ctx, state));
 };
