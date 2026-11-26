@@ -434,7 +434,9 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   different leg and stays a readback. Not wired into `index.ts`.
 - `src/sim/` — a stand-in simulator (`touchAndGoStage` is the landing flown as a
   touch and go; `lab:play` flies it in place of the landing when a touch-and-go
-  clearance is active, then carries on from the crosswind stage). `pathFollower.ts` moves a point along
+  clearance is active, then carries on from the crosswind stage;
+  `departureStage` climbs straight out and leaves the pattern, and `lab:play`
+  flies it with `/depart` after the take-off). `pathFollower.ts` moves a point along
   legs of runway-frame specs (headings take the short way round, lift-off and
   touch-down happen halfway through the leg that crosses), `standardFlight.ts`
   is a left-hand pattern flight in nine stages (taxi, line up, take off,
