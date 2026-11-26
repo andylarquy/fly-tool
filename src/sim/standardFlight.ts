@@ -117,6 +117,23 @@ export const standardFlight: FlightStage[] = [
   ], [wait(RAMP, 5)]),
 ];
 
+// The landing of the circuit flown as a touch and go instead: down on the
+// runway, no stop, and up again to where the take-off stage ends, so the
+// crosswind stage carries on from it.
+export const touchAndGoStage: FlightStage = stage(
+  "touch and go",
+  "touch down and take off again without stopping",
+  a(-350, 0, 20, 0, -150, 62),
+  [
+    g(500, 0, 55, 0),
+    g(1500, 0, 62, 0),
+    g(3000, 0, 66, 0),
+    a(3500, 0, 12, 0, 600, 70),
+    a(4500, 0, 250, 0, 700, 72),
+    a(6000, 0, 600, 0, 600, 74),
+  ],
+);
+
 export const startOfFlight = RAMP;
 
 export const stageIndexOf = (name: string): number =>

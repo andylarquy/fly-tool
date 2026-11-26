@@ -1,7 +1,7 @@
 import { FlightPhase } from "../domain/FlightPhase";
 import { EngineState } from "../domain/EngineState";
 import { angleDifferenceDegrees, bearingDegrees } from "../utils/geo";
-import { findActive, withStatus } from "./clearances";
+import { findActive, landingClearanceFor, withStatus } from "./clearances";
 import { Decision, DecisionContext } from "./decisionTypes";
 import { isIntakeComplete } from "./decideIntake";
 import { clear, instructReport, say } from "./intentBuilders";
@@ -48,7 +48,7 @@ const guidePatternWork = (ctx: DecisionContext, state: EngineState): Decision | 
     // A pilot told to report final is cleared when they get there.
     return findActive(state, ["land", "touch_and_go"]) || (phase === FlightPhase.Base && state.expectedReport === "final")
       ? undefined
-      : clear(state, "land", observedAtMs);
+      : clear(state, landingClearanceFor(state), observedAtMs);
   }
 
   const next = nextReportForPhase(phase);

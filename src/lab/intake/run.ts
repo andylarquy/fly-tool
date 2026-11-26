@@ -209,6 +209,21 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "Circuits asked for from the ground make a local plan, and the tower clears the touch and go on base",
+    steps: [
+      { pilot: heard({ ...msg("request", null, "landing"), circuits: true }, judged()), expect: [LINE_UP] },
+      { phase: FlightPhase.Downwind, expect: ["instruct:report"] },
+      { phase: FlightPhase.Base, expect: ["issue_clearance:touch_and_go"] },
+    ],
+  },
+  {
+    name: "Circuits asked for when the extractor found nothing are still a local plan",
+    steps: [
+      { pilot: { ...msg("request", null, "landing"), circuits: true }, expect: [LINE_UP] },
+      { pilot: takeoffCall, expect: [LINE_UP] },
+    ],
+  },
+  {
     name: "A question the model over-reports as local does not complete the plan",
     steps: [
       { pilot: heard(msg("question", null, "taxi"), judged({ local: true })), expect: ["unable:no_information"] },

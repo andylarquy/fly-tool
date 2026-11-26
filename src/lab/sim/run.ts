@@ -5,7 +5,7 @@ import { createPilotRecord } from "../../memory/recordKeeping";
 import { PipelineInput, PipelineState, PipelineTurn, runPipelineTurn } from "../../pipeline/atcPipeline";
 import { Situation } from "../../domain/Situation";
 import { deriveSituation } from "../../situation/deriveSituation";
-import { standardFlight, startOfFlight } from "../../sim/standardFlight";
+import { stageIndexOf, standardFlight, startOfFlight, touchAndGoStage } from "../../sim/standardFlight";
 import { SimulatedSimulator } from "../../sim/simulatedSimulator";
 import { labAirport, labTower } from "../airports";
 
@@ -89,6 +89,55 @@ check("The aircraft ends where it started", (() => {
   return end.alongFeet === startOfFlight.alongFeet && end.crossFeet === startOfFlight.crossFeet;
 })());
 
+
+// --- a circuit with a touch and go in place of the landing ---
+
+{
+  const simulator = new SimulatedSimulator(runway, labAirport.elevationFeet, startOfFlight);
+  const flown = [...standardFlight.slice(0, stageIndexOf("land")), touchAndGoStage, ...standardFlight.slice(stageIndexOf("crosswind"), stageIndexOf("land"))];
+  const phases: string[] = [];
+  const kinds: string[] = [];
+  let previous: Situation | undefined;
+  let now = 0;
+
+  for (const stage of flown) {
+    simulator.enqueue(stage.path);
+
+    while (simulator.busy) {
+      now += 1;
+      simulator.advance(1);
+
+      const derived = deriveSituation(
+        { aircraft: simulator.state, airport: labAirport, runway: runway.designator, observedAtMs: now * 1000 },
+        previous,
+      );
+
+      if (derived.situation.phase !== previous?.phase) {
+        phases.push(derived.situation.phase);
+      }
+
+      derived.events.filter((e) => e.type !== "phase_changed").forEach((e) => kinds.push(e.type));
+      previous = derived.situation;
+    }
+  }
+
+  const afterTouchdown = phases.slice(phases.indexOf("landing_roll"));
+
+  check(
+    "A touch and go rolls out and is up again in the pattern: landing roll, then upwind, with the circuit going on",
+    afterTouchdown.slice(0, 3).join() === "landing_roll,upwind,crosswind",
+    `got: ${phases.join(" > ")}`,
+  );
+  check(
+    "It touches down once and lifts off twice, and never stops",
+    kinds.filter((k) => k === "touchdown").length === 1 && kinds.filter((k) => k === "lifted_off").length === 2,
+    kinds.join(", "),
+  );
+  check(
+    "The touch and go ends where the take-off stage ends, so the circuit carries on from it",
+    JSON.stringify(touchAndGoStage.endsAt) === JSON.stringify(standardFlight[stageIndexOf("take off")].endsAt),
+  );
+}
 
 // --- the live loop, with the pipeline replaced by a fake that takes time ---
 

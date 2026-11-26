@@ -128,7 +128,7 @@ export const applyIntake = (
 
     intake = applied.intake;
     clarify = applied.clarify;
-  } else if (heard?.local && localCredible) {
+  } else if ((heard?.local || message.circuits === true) && localCredible) {
     intake = {
       ...intake,
       destination: { name: ctx.airport.name, id: ctx.airport.icao, local: true },
@@ -147,10 +147,11 @@ export const applyIntake = (
   }
 
   const gaveAnything =
-    heard !== undefined &&
-    ((heard.local && localCredible) ||
-      heard.rules !== undefined ||
-      heard.destination !== undefined);
+    message.circuits === true ||
+    (heard !== undefined &&
+      ((heard.local && localCredible) ||
+        heard.rules !== undefined ||
+        heard.destination !== undefined));
 
   if (!gaveAnything) {
     if (reopened) {

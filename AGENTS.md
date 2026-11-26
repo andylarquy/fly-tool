@@ -388,8 +388,17 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   *local* plan the tower acts unasked: "report downwind"/"report base" for the
   next leg when none is expected (lift-off completes the takeoff clearance),
   and the landing clearance on base (on final if the pilot was told to report
-  final). Without intake (the default) none of this happens. Touch-and-go is
-  not distinguished from a full stop yet: the clearance is "cleared to land".
+  final). Without intake (the default) none of this happens.
+  Circuits: a landing or pattern request from the ground carries
+  `PilotMessage.circuits`, which sets `EngineState.circuits` for the flight and
+  makes the plan local even if the extractor found nothing. While it is set,
+  every landing clearance the engine issues (on a "final" report, a landing
+  request, or unasked on base) is `touch_and_go`; an emergency landing is
+  always a full stop. A touchdown under a touch-and-go clearance completes it
+  with nothing to say: no "vacate", no ground handoff, and the circuit carries
+  on (after lift-off the tower again says "report downwind"). Not
+  distinguished yet: a pilot who asks for a full stop during circuits (it
+  needs a language signal, not a word list) still gets the touch and go.
   Remarks (`engine/remarks.ts`) are optional flavor appended to a plain
   reply (`issue_clearance`/`instruct`/`advise`/`acknowledge`) only when:
   not strict, no emergency, past a 120 s gap since the last remark, once per
@@ -404,7 +413,9 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   aircraft really is on that leg (the model takes "downwind" after "report
   downwind" for an echo); a readback of "report base" while on downwind names a
   different leg and stays a readback. Not wired into `index.ts`.
-- `src/sim/` — a stand-in simulator. `pathFollower.ts` moves a point along
+- `src/sim/` — a stand-in simulator (`touchAndGoStage` is the landing flown as a
+  touch and go; `lab:play` flies it in place of the landing when a touch-and-go
+  clearance is active, then carries on from the crosswind stage). `pathFollower.ts` moves a point along
   legs of runway-frame specs (headings take the short way round, lift-off and
   touch-down happen halfway through the leg that crosses), `standardFlight.ts`
   is a left-hand pattern flight in nine stages (taxi, line up, take off,

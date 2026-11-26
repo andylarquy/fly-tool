@@ -8,6 +8,7 @@ import {
   findActive,
   findPendingReadback,
   kindsForSubject,
+  landingClearanceFor,
   reissue,
   withAcknowledged,
   withClearance,
@@ -141,7 +142,7 @@ const directArrival = (
   }
 
   if (wantsLanding && (phase === FlightPhase.Base || phase === FlightPhase.Final)) {
-    return clear(state, "land", observedAtMs);
+    return clear(state, landingClearanceFor(state), observedAtMs);
   }
 
   if (onGround || phase === FlightPhase.Final) {
@@ -332,7 +333,7 @@ const decidePositionReport = (
     }
 
     if (claimed === "final" && !findActive(state, LANDING_KINDS)) {
-      return clear(state, "land", observedAtMs);
+      return clear(state, landingClearanceFor(state), observedAtMs);
     }
 
     if (state.expectedReport === claimed) {
@@ -598,6 +599,12 @@ export const decidePilotMessage = (
     : heard.type === "readback" && isOnNamedLeg(heard.subject, ctx.situation.phase)
       ? { ...heard, type: "position_report" }
       : asDepartureFromTheGround(ctx, asRequestedMovement(asCheckIn(ctx, checkIn, heard)));
+
+  // Asked for from the ground, "touch and goes" means circuits for the whole
+  // flight, not only this call.
+  if (message.circuits) {
+    state = { ...state, circuits: true };
+  }
 
   if (message.type === "emergency" || (state.emergency && hasEmergencyDetails(message))) {
     return decideEmergency(ctx, state, message);

@@ -25,8 +25,16 @@ export const decideEvents = (
         }
         break;
 
-      case "touchdown":
-        state = withStatus(state, ["land"], "completed");
+      case "touchdown": {
+        // A touch and go does not stop: nothing to vacate and no ground to
+        // hand over to. The aircraft takes off again and flies the pattern.
+        const touchAndGo = findActive(state, ["touch_and_go"]) !== undefined;
+
+        state = withStatus(state, LANDING_KINDS, "completed");
+
+        if (touchAndGo) {
+          break;
+        }
 
         if (hasSeparatePositions(ctx.airport) && state.position === "tower") {
           state = { ...state, awaitingGroundHandoff: true };
@@ -41,6 +49,7 @@ export const decideEvents = (
           });
         }
         break;
+      }
 
       case "go_around":
         if (findActive(state, LANDING_KINDS)) {

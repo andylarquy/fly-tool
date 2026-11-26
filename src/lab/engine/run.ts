@@ -52,6 +52,40 @@ const scenarios: EngineScenario[] = [
     ],
   },
   {
+    name: "Circuits asked for from the ground: the landing is a touch and go, with nothing to vacate, and the circuit goes on",
+    steps: [
+      { atMs: 0, phase: P.Stationary, pilot: { ...msg("request", null, "landing"), circuits: true }, expect: [LINE_UP] },
+      { atMs: 2000, phase: P.Stationary, pilot: msg("readback", "23", "line_up"), expect: [] },
+      { atMs: 10000, phase: P.LinedUp, expect: ["issue_clearance:takeoff"] },
+      { atMs: 12000, phase: P.LinedUp, pilot: msg("readback", "23", "takeoff"), expect: [] },
+      { atMs: 40000, phase: P.Upwind, events: [{ type: "lifted_off", atMs: 40000, runway: "23" }], expect: [] },
+      { atMs: 45000, phase: P.Upwind, pilot: msg("position_report", null, "airborne"), expect: ["instruct:report"] },
+      { atMs: 80000, phase: P.Downwind, pilot: msg("position_report", "23", "downwind"), expect: ["instruct:report"] },
+      { atMs: 100000, phase: P.Base, pilot: msg("position_report", null, "base"), expect: ["instruct:report"] },
+      { atMs: 120000, phase: P.Final, pilot: msg("position_report", "23", "final"), expect: ["issue_clearance:touch_and_go"] },
+      { atMs: 122000, phase: P.Final, pilot: msg("readback", "23", "landing"), expect: [] },
+      { atMs: 140000, phase: P.LandingRoll, events: [{ type: "touchdown", atMs: 140000, runway: "23", verticalSpeedFeetPerMinute: -300 }], expect: [] },
+      { atMs: 150000, phase: P.Upwind, events: [{ type: "lifted_off", atMs: 150000, runway: "23" }], expect: [] },
+      { atMs: 180000, phase: P.Downwind, pilot: msg("position_report", "23", "downwind"), expect: [] },
+      { atMs: 200000, phase: P.Final, pilot: msg("position_report", "23", "final"), expect: ["issue_clearance:touch_and_go"] },
+    ],
+  },
+  {
+    name: "A pilot who did not ask for circuits is cleared to land and told to vacate",
+    steps: [
+      { atMs: 0, phase: P.Final, pilot: msg("position_report", "23", "final"), expect: ["issue_clearance:land"] },
+      { atMs: 20000, phase: P.LandingRoll, events: [{ type: "touchdown", atMs: 20000, runway: "23", verticalSpeedFeetPerMinute: -300 }], expect: ["instruct:vacate_runway"] },
+    ],
+  },
+  {
+    name: "Asking for the clearance again during circuits hears the touch and go repeated",
+    steps: [
+      { atMs: 0, phase: P.Stationary, pilot: { ...msg("request", null, "landing"), circuits: true }, expect: [LINE_UP] },
+      { atMs: 100000, phase: P.Final, pilot: msg("position_report", "23", "final"), expect: ["issue_clearance:touch_and_go"] },
+      { atMs: 105000, phase: P.Final, pilot: msg("request", "23", "landing"), expect: ["issue_clearance:touch_and_go"] },
+    ],
+  },
+  {
     name: "Pilot already lined up asks for takeoff, and asking again hears the clearance repeated",
     steps: [
       { atMs: 0, phase: P.LinedUp, pilot: msg("request", "23", "takeoff"), expect: ["issue_clearance:takeoff"] },

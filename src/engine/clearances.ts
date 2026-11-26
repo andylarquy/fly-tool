@@ -17,6 +17,11 @@ export const kindsForSubject = (
   subject: PilotMessageSubject,
 ): ClearanceKind[] | undefined => KINDS_BY_SUBJECT[subject];
 
+// A pilot who asked for circuits is cleared for the touch and go, whoever
+// they are talking to; anyone else lands.
+export const landingClearanceFor = (state: EngineState): "land" | "touch_and_go" =>
+  state.circuits ? "touch_and_go" : "land";
+
 export const findActive = (
   state: EngineState,
   kinds: ClearanceKind[],

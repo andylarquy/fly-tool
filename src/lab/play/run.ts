@@ -8,7 +8,7 @@ import { DEFAULT_PILOT_PROFILE } from "../../domain/defaultPilot";
 import { JsonPilotRecordStore } from "../../memory/jsonPilotRecordStore";
 import { createPilotRecord } from "../../memory/recordKeeping";
 import { PipelineTurn } from "../../pipeline/atcPipeline";
-import { standardFlight, startOfFlight } from "../../sim/standardFlight";
+import { stageIndexOf, standardFlight, startOfFlight, touchAndGoStage } from "../../sim/standardFlight";
 import { SimulatedSimulator } from "../../sim/simulatedSimulator";
 import { labAirport, labTower } from "../airports";
 import { labDirectory } from "../directoryFixture";
@@ -94,6 +94,7 @@ async function main(): Promise<void> {
   let simMs = 0;
   let speed = numberAfter("--speed", 1);
   let nextStage = 0;
+  let running = { number: 0, name: "" };
   let fastForwarding = false;
 
   let closed = false;
@@ -184,23 +185,32 @@ async function main(): Promise<void> {
           }
 
           fastForwarding = false;
-          show(`Stage ${nextStage} complete: ${standardFlight[nextStage - 1].name}.`);
+          show(`Stage ${running.number} complete: ${running.name}.`);
           return;
         }
 
-        const stage = standardFlight[nextStage];
+        const planned = standardFlight[nextStage];
 
-        if (!stage) {
+        if (!planned) {
           show("The flight is complete. /jump taxi to start again.");
           return;
         }
 
+        // The simulated pilot flies what the tower cleared: a touch and go is
+        // flown in place of the landing, and the circuit carries on from it.
+        const touchAndGo =
+          planned.name === "land" &&
+          session.state.engine.clearances.some(
+            (c) => c.kind === "touch_and_go" && (c.status === "issued" || c.status === "acknowledged"),
+          );
+        const stage = touchAndGo ? touchAndGoStage : planned;
         const seconds = Math.round(stage.path.reduce((total, leg) => total + leg.seconds, 0));
 
         simulator.enqueue(stage.path);
-        nextStage++;
+        running = { number: nextStage + 1, name: stage.name };
+        nextStage = touchAndGo ? stageIndexOf("crosswind") : nextStage + 1;
         show(
-          `Stage ${nextStage}/${standardFlight.length}: ${stage.description} ` +
+          `Stage ${running.number}/${standardFlight.length}: ${stage.description} ` +
             `(about ${seconds} s${name === "next" ? `; at ${speed}x that is ${Math.round(seconds / speed)} s of waiting, or use /go` : ""})`,
         );
 
@@ -213,7 +223,7 @@ async function main(): Promise<void> {
           }
 
           fastForwarding = false;
-          show(`Stage ${nextStage} complete: ${stage.name}.`);
+          show(`Stage ${running.number} complete: ${stage.name}.`);
         }
 
         return;
