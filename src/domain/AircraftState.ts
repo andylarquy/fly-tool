@@ -12,4 +12,5 @@ export interface AircraftState {
   tailNumber?: string;
   simTimeSeconds?: number;
   wingspanFeet?: number;
+  transponderCode?: number;
 }

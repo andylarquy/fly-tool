@@ -11,6 +11,8 @@ export class SimulatedSimulator implements SimulatorAdapter {
   private readonly follower: PathFollower;
   private callbacks: ((state: AircraftState) => void)[] = [];
   private com1?: number;
+  // What a simulator starts with until the pilot sets a code.
+  private transponder?: number = 1200;
 
   constructor(
     private readonly runway: Runway,
@@ -34,6 +36,7 @@ export class SimulatedSimulator implements SimulatorAdapter {
     return {
       ...telemetryAt(this.runway, this.elevationFeet, this.follower.spec),
       ...(this.com1 === undefined ? {} : { com1FrequencyMhz: this.com1 }),
+      ...(this.transponder === undefined ? {} : { transponderCode: this.transponder }),
     };
   }
 
@@ -43,6 +46,10 @@ export class SimulatedSimulator implements SimulatorAdapter {
 
   tune(frequencyMhz: number | undefined): void {
     this.com1 = frequencyMhz;
+  }
+
+  setTransponder(code: number | undefined): void {
+    this.transponder = code;
   }
 
   enqueue(legs: PathLeg[]): void {

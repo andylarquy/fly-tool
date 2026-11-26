@@ -6,6 +6,7 @@ import { Decision, DecisionContext } from "./decisionTypes";
 import { isIntakeComplete } from "./decideIntake";
 import { clear, instructReport, say } from "./intentBuilders";
 import { nextReportForPhase } from "./pattern";
+import { watchSquawk } from "./decideSquawk";
 import { assignSquawk } from "./squawk";
 
 const WRONG_WAY_DEGREES = 100;
@@ -65,15 +66,21 @@ const releaseDeparture = (ctx: DecisionContext, state: EngineState): Decision | 
     (frequency) => frequency !== undefined,
   );
 
+  const squawk = assignSquawk(ctx.memory?.epochMs ?? ctx.situation.observedAtMs);
+
   return say(
     {
       type: "release",
-      squawk: assignSquawk(ctx.memory?.epochMs ?? ctx.situation.observedAtMs),
+      squawk,
       ...(next && (next.type === "departure" || next.type === "approach")
         ? { contact: { type: next.type, frequencyMhz: next.frequencyMhz } }
         : {}),
     },
-    { ...state, released: true },
+    {
+      ...state,
+      released: true,
+      squawk: { code: squawk, sinceMs: ctx.situation.observedAtMs, reminders: 0 },
+    },
   );
 };
 
@@ -110,5 +117,5 @@ export const decideFlightIntent = (ctx: DecisionContext, state: EngineState): De
 
   return plan.destination.local
     ? guidePatternWork(ctx, state)
-    : (queryOddFlying(ctx, state) ?? releaseDeparture(ctx, state));
+    : (queryOddFlying(ctx, state) ?? releaseDeparture(ctx, state) ?? watchSquawk(ctx, state));
 };

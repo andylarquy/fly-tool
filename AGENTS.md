@@ -127,8 +127,9 @@ doesn't have real situational grounding yet.
 - `npm run lab:departure` — build + run `src/lab/departure/run.js`.
   Deterministic: squawk assignment (format, reserved codes, variety), the
   release rules (who is let go and when, the next frequency, once only,
-  emergencies, local flights) and the simulated departure leaving the pattern
-  outbound and the airspace once. Exits non-zero on any failure.
+  emergencies, local flights), the squawk follow-up (waits by strictness,
+  two reminders, radar contact, no reading means silence) and the simulated
+  departure leaving the pattern outbound and the airspace once. Exits non-zero on any failure.
 - `npm run lab:memory` — build + run `src/lab/memory/memory.js`. Deterministic
   (no Ollama, fixed clock): familiarity/strictness table, the remark rules
   through `decide`, record keeping, and a `JsonPilotRecordStore` round trip in
@@ -415,9 +416,16 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   emergency, never twice (`released`). The squawk (`engine/squawk.ts`) is
   code, not the model: four octal digits from a hash of the flight's clock,
   never a reserved code (0000, 1200, 2000, 7000, 7500, 7600, 7700) nor one
-  ending in 00. A readback of the release is silent (a frequency change), so a
-  wrong squawk read back is not caught yet, and no SimVar for the transponder
-  is read, so the controller cannot tell whether the code was set.
+  ending in 00. A readback of the release is silent (a frequency change) and is not
+  checked: the transponder telemetry is (`engine/decideSquawk.ts`). With
+  `AircraftState.transponderCode` present, a code that differs from the
+  assigned one is let stand for 20/40/60 s (strict/normal/relaxed) after the
+  release, then reminded ("Check transponder, squawk 4575."), reminded once
+  more after twice that wait, and then left alone; the assigned code being set,
+  at any time, is answered once with "Radar contact." With no transponder
+  reading the controller says nothing. The controller does not yet *know less*
+  without the code (nothing en route reads a radar-contact flag): that belongs
+  to the departure/center roles that do not exist yet.
   Remarks (`engine/remarks.ts`) are optional flavor appended to a plain
   reply (`issue_clearance`/`instruct`/`advise`/`acknowledge`) only when:
   not strict, no emergency, past a 120 s gap since the last remark, once per
@@ -709,6 +717,11 @@ taxiways, a tower and ground frequency):
   not used yet.
 - Wingspan (for `AircraftState.wingspanFeet`, a SimVar such as `WING SPAN`) is
   not read yet; the engine assumes a light single.
+- The transponder code (`AircraftState.transponderCode`, SimVar
+  `TRANSPONDER CODE:1`): its unit (BCD) and whether it reads back the four
+  digits as typed are assumptions; the engine only uses it when present. The
+  simulated aircraft starts on 1200 like a simulator would (`lab:play`
+  `/squawk <code|off>`).
 - AI traffic fields;
   `PLANE TOUCHDOWN NORMAL VELOCITY`; wind and pressure SimVars.
 

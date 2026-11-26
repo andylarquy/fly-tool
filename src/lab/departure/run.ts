@@ -60,6 +60,7 @@ const planTo = (airport: AirportRef) =>
 const planLocal = heard(msg("other", null, "other"), { local: true, rules: "VFR" });
 
 interface Step {
+  atMs?: number;
   phase: FlightPhase;
   pilot?: PilotMessage;
   events?: FlightEvent[];
@@ -70,6 +71,7 @@ interface Step {
 
 interface Scenario {
   name: string;
+  strictness?: "strict" | "normal" | "relaxed";
   airport?: Airport;
   intake?: boolean;
   steps: Step[];
@@ -88,6 +90,11 @@ const departing: Step[] = [
   { phase: FlightPhase.Upwind, events: [{ type: "lifted_off", atMs: 0, runway: "23" }], expect: [] },
 ];
 
+// A strict controller acknowledges a correct readback aloud.
+const departingStrict: Step[] = departing.map((step) =>
+  step.pilot?.type === "readback" ? { ...step, expect: ["acknowledge:readback_correct"] } : step,
+);
+
 const outbound = (extra: Partial<Step> = {}): Step => ({
   phase: FlightPhase.Outbound,
   aircraft: { ...at(4), trueHeading: 90, isOnGround: false },
@@ -96,7 +103,89 @@ const outbound = (extra: Partial<Step> = {}): Step => ({
   ...extra,
 });
 
+// The release comes 30 s in, so the code assigned is the one for that clock.
+const RELEASED_AT = 30_000;
+const CODE = assignSquawk(RELEASED_AT);
+
+const flying = (atMs: number, transponderCode: number | undefined, expect: string[], extra: Partial<Step> = {}): Step =>
+  outbound({
+    atMs,
+    events: [],
+    aircraft: { ...at(5 + atMs / 100_000), trueHeading: 90, isOnGround: false, transponderCode },
+    expect,
+    ...extra,
+  });
+
+const release: Step = outbound({ atMs: RELEASED_AT, expect: ["release:-"] });
+const WRONG = 1200;
+const RIGHT = Number(CODE);
+
 const scenarios: Scenario[] = [
+  {
+    name: "A wrong code is let stand for a while, then reminded, then reminded again, then left alone",
+    steps: [
+      ...departing,
+      release,
+      flying(60_000, WRONG, []),
+      flying(70_000, WRONG, ["check_squawk"]),
+      flying(100_000, WRONG, []),
+      flying(112_000, WRONG, []),
+      flying(150_000, WRONG, ["check_squawk"]),
+      flying(200_000, WRONG, []),
+      flying(400_000, WRONG, []),
+    ],
+  },
+  {
+    name: "Setting the assigned code is answered with radar contact, once",
+    steps: [
+      ...departing,
+      release,
+      flying(40_000, RIGHT, ["radar_contact"]),
+      flying(50_000, RIGHT, []),
+      flying(60_000, WRONG, []),
+      flying(200_000, WRONG, []),
+    ],
+  },
+  {
+    name: "Setting it after a reminder is still answered with radar contact",
+    steps: [
+      ...departing,
+      release,
+      flying(70_000, WRONG, ["check_squawk"]),
+      flying(75_000, RIGHT, ["radar_contact"]),
+    ],
+  },
+  {
+    name: "Setting it only after the reminders have run out is still answered",
+    steps: [
+      ...departing,
+      release,
+      flying(70_000, WRONG, ["check_squawk"]),
+      flying(150_000, WRONG, ["check_squawk"]),
+      flying(300_000, RIGHT, ["radar_contact"]),
+    ],
+  },
+  {
+    name: "With no transponder reading the controller says nothing",
+    steps: [...departing, release, flying(70_000, undefined, []), flying(300_000, undefined, [])],
+  },
+  {
+    name: "A strict controller reminds sooner",
+    strictness: "strict",
+    steps: [...departingStrict, release, flying(45_000, WRONG, []), flying(50_000, WRONG, ["check_squawk"])],
+  },
+  {
+    name: "A relaxed controller waits longer",
+    strictness: "relaxed",
+    steps: [...departing, release, flying(70_000, WRONG, []), flying(90_000, WRONG, ["check_squawk"])],
+  },
+  {
+    name: "A pilot who has not been released is not reminded of a code they were never given",
+    steps: [
+      ...departing,
+      { phase: FlightPhase.Upwind, atMs: 100_000, aircraft: { ...at(1), trueHeading: 90, transponderCode: WRONG }, expect: [] },
+    ],
+  },
   {
     name: "A pilot bound elsewhere who has left the pattern is released with a squawk",
     steps: [...departing, outbound()],
@@ -189,7 +278,7 @@ function runScenarios(): void {
     let nowMs = 0;
 
     scenario.steps.forEach((step, index) => {
-      nowMs += 5000;
+      nowMs = step.atMs ?? nowMs + 5000;
       const situation: Situation = {
         ...situationIn(step.phase, nowMs),
         onGround: step.onGround ?? step.aircraft?.isOnGround === false ? false : situationIn(step.phase, nowMs).onGround,
@@ -199,7 +288,7 @@ function runScenarios(): void {
           aircraft: { ...aircraftIn(step.phase), ...step.aircraft },
           airport,
           situation,
-          style: { strictness: "normal" },
+          style: { strictness: scenario.strictness ?? "normal" },
           events: step.events ?? [],
           pilot: step.pilot ? { status: "heard", message: step.pilot } : { status: "none" },
         },

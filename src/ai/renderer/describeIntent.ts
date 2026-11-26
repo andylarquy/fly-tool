@@ -162,6 +162,13 @@ export const describeIntent = (intent: AtcIntent): string => {
         ["intent", "flight_plan_accepted"],
         ["text", intent.local ? "Roger, VFR, local flight." : `Roger, VFR to ${intent.destination}.`],
       ]);
+    case "radar_contact":
+      return fields([["intent", "radar_contact"], ["text", "Radar contact."]]);
+    case "check_squawk":
+      return fields([
+        ["intent", "check_squawk"],
+        ["text", `Check transponder, squawk ${intent.squawk}.`],
+      ]);
     case "release":
       return fields([
         ["intent", "release"],

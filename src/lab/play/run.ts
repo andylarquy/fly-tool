@@ -42,6 +42,7 @@ Commands (start with /):
   /advance <s>     fast-forward s simulated seconds, one tick per second
   /speed <n>       simulated seconds per real second (now and for /next)
   /tune <mhz|off>  tune COM1 (the controller notices which frequency you are on)
+  /squawk <code|off>  set the transponder (a simulator starts on 1200)
   /where           what the controller thinks is going on
   /clear           make the controller forget you (the saved pilot record is wiped)
   /quit            save the pilot record and leave
@@ -296,6 +297,15 @@ async function main(): Promise<void> {
       case "tune":
         simulator.tune(argument === "off" ? undefined : Number(argument));
         show(argument === "off" ? "COM1 not reported." : `COM1 ${argument}.`);
+        return;
+      case "squawk":
+        if (argument !== "off" && !/^[0-7]{4}$/.test(argument ?? "")) {
+          show("A squawk is four digits, each 0 to 7, or off.");
+          return;
+        }
+
+        simulator.setTransponder(argument === "off" ? undefined : Number(argument));
+        show(argument === "off" ? "Transponder not reported." : `Transponder ${argument}.`);
         return;
       case "where": {
         const { situation, engine } = session.state;

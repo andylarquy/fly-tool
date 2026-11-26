@@ -12,6 +12,23 @@ export interface RenderCase {
 
 export const renderCases: RenderCase[] = [
   {
+    name: "Check the squawk",
+    intents: [{ type: "check_squawk", squawk: "4521" }],
+    expectations: {
+      responseRequired: true,
+      requiredConcepts: ["transponder", "squawk 4521"],
+    },
+  },
+  {
+    name: "Radar contact",
+    intents: [{ type: "radar_contact" }],
+    expectations: {
+      responseRequired: true,
+      requiredConcepts: ["radar contact"],
+      forbiddenPatterns: ["squawk"],
+    },
+  },
+  {
     name: "Release with a squawk and the next frequency",
     intents: [{ type: "release", squawk: "4521", contact: { type: "departure", frequencyMhz: 119.5 } }],
     expectations: {

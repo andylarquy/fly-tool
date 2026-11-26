@@ -63,6 +63,8 @@ export type AtcIntent =
   | { type: "intake_question"; ask: "destination" | "rules" | "both" }
   | { type: "intake_clarify"; options: string[] }
   | { type: "flight_plan_accepted"; destination: string; local: boolean }
+  | { type: "radar_contact" }
+  | { type: "check_squawk"; squawk: string }
   | {
       type: "release";
       squawk: string;
