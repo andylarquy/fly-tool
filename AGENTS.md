@@ -130,6 +130,17 @@ doesn't have real situational grounding yet.
   emergencies, local flights), the squawk follow-up (waits by strictness,
   two reminders, radar contact, no reading means silence) and the simulated
   departure leaving the pattern outbound and the airspace once. Exits non-zero on any failure.
+- `npm run lab:arrival` — build + run `src/lab/arrival/run.js`.
+  Deterministic: the Lab Field and Harbor Field (a second fictional airport
+  about 55 nm southwest, served by `labAirportSource`), the active runway an
+  arriving aircraft is given, the simulated aircraft changing runway frame
+  without moving, the cruise and straight-in stages, and a whole journey
+  through `FlightSession` with the real situation derivation and engine but
+  scripted pilot messages, handed from airport to airport by `AirportTracker`
+  and `relocate` as the live app does: the hand-over happens once, about
+  midway, with a clean slate, a silent pilot is asked for intentions once, a
+  pilot who calls in is told to report final, cleared to land, told to vacate
+  and handed to ground. Exits non-zero on any failure.
 - `npm run lab:memory` — build + run `src/lab/memory/memory.js`. Deterministic
   (no Ollama, fixed clock): familiarity/strictness table, the remark rules
   through `decide`, record keeping, and a `JsonPilotRecordStore` round trip in
@@ -382,6 +393,11 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   not on the landing roll is answered as a departure request
   (`asDepartureFromTheGround`, decided by the telemetry, before the
   ground/tower routing): from the ramp it gets a taxi route, not a handoff.
+  Straight-in: a landing request from an `Inbound` aircraft that is before the
+  runway, within 1500 ft of its extended centerline and within 30 degrees of
+  its heading gets "report final", not a pattern to join; the final clearance
+  comes with the "final" report as ever. Pattern requests, or an aircraft off
+  the line, still get the pattern.
   Flight intent (`decideFlightIntent.ts`, only with a complete flight plan and
   no emergency, and only on a turn where nothing else was said): a plan naming
   *another* airport plus pattern flying (crosswind, downwind, base, final) or a
@@ -444,7 +460,11 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   touch and go; `lab:play` flies it in place of the landing when a touch-and-go
   clearance is active, then carries on from the crosswind stage;
   `departureStage` climbs straight out and leaves the pattern, and `lab:play`
-  flies it with `/depart` after the take-off). `pathFollower.ts` moves a point along
+  flies it with `/depart` after the take-off; `journey.ts` has `cruiseStage`
+  (on course to 14 nm from the destination runway's final) and
+  `straightInStage` (down its centerline to where the final stage ends);
+  `SimulatedSimulator.rebase` carries on in another runway's frame, and
+  `/cruise` and `/arrive` fly them toward Harbor Field). `pathFollower.ts` moves a point along
   legs of runway-frame specs (headings take the short way round, lift-off and
   touch-down happen halfway through the leg that crosses), `standardFlight.ts`
   is a left-hand pattern flight in nine stages (taxi, line up, take off,
@@ -458,7 +478,10 @@ There is no `ts-node`; everything runs compiled through `dist/`. **Top-level
   pilot lines queue in order, a tick that finds a turn in flight is dropped
   (the next one has fresher telemetry), each turn reads the latest telemetry
   when it *runs*, a failing turn is reported and the loop carries on, and
-  `stop()` waits for the turn in flight and saves the pilot record; `forgetPilot()` does the same wait, then replaces the record with a blank one (saved) so the next turn starts a first visit. Not yet
+  `stop()` waits for the turn in flight and saves the pilot record;
+  `currentAirport` is the airport it is with, changed only by `relocate` (the
+  caller decides, with `AirportTracker`: the live app and `lab:play` both do);
+  `forgetPilot()` does the same wait, then replaces the record with a blank one (saved) so the next turn starts a first visit. Not yet
   used by `index.ts` (still the single-call path); wiring MSFS means giving it
   `MsfsSimulator` and a nearest-airport source.
 - `src/pipeline/` — `runPipelineTurn`: one tick/turn through classify ->

@@ -2,7 +2,7 @@ import { SimulatorAdapter } from "../adapters/SimulatorAdapter";
 import { AircraftState } from "../domain/AircraftState";
 import { Runway } from "../domain/Airport";
 import { PathFollower, PathLeg } from "./pathFollower";
-import { RunwayFrameSpec, telemetryAt } from "./runwayFrame";
+import { RunwayFrameSpec, specFromTelemetry, telemetryAt } from "./runwayFrame";
 
 // A stand-in for the simulator: an aircraft that moves along queued legs in
 // runway-frame coordinates. It speaks the same adapter interface as MSFS, so
@@ -15,8 +15,8 @@ export class SimulatedSimulator implements SimulatorAdapter {
   private transponder?: number = 1200;
 
   constructor(
-    private readonly runway: Runway,
-    private readonly elevationFeet: number,
+    private runway: Runway,
+    private elevationFeet: number,
     start: RunwayFrameSpec,
   ) {
     this.follower = new PathFollower(start);
@@ -40,12 +40,26 @@ export class SimulatedSimulator implements SimulatorAdapter {
     };
   }
 
+  get spec(): RunwayFrameSpec {
+    return this.follower.spec;
+  }
+
   get busy(): boolean {
     return this.follower.busy;
   }
 
   tune(frequencyMhz: number | undefined): void {
     this.com1 = frequencyMhz;
+  }
+
+  // Continues from where the aircraft is, but with the paths from now on
+  // written in another runway's frame (the destination's). Between stages only.
+  rebase(runway: Runway, elevationFeet: number): void {
+    const here = this.state;
+
+    this.runway = runway;
+    this.elevationFeet = elevationFeet;
+    this.follower.jumpTo(specFromTelemetry(runway, elevationFeet, here));
   }
 
   setTransponder(code: number | undefined): void {

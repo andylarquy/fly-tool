@@ -8,9 +8,11 @@ import { DEFAULT_PILOT_PROFILE } from "../../domain/defaultPilot";
 import { JsonPilotRecordStore } from "../../memory/jsonPilotRecordStore";
 import { createPilotRecord } from "../../memory/recordKeeping";
 import { PipelineTurn } from "../../pipeline/atcPipeline";
+import { cruiseStage, straightInStage } from "../../sim/journey";
 import { departureStage, stageIndexOf, standardFlight, startOfFlight, touchAndGoStage } from "../../sim/standardFlight";
 import { SimulatedSimulator } from "../../sim/simulatedSimulator";
-import { labAirport, labTower } from "../airports";
+import { AirportTracker, facilityFor, likelyActiveRunway } from "../../app/airportTracker";
+import { labAirport, labAirportSource, labHarbor, labTower } from "../airports";
 import { labDirectory } from "../directoryFixture";
 
 const TICK_REAL_MS = 1000;
@@ -37,6 +39,11 @@ Commands (start with /):
                    stage, every second through the pipeline
   /depart          after take-off, climb straight out and leave the pattern
                    (instead of the circuit), run to the end like /go
+  /cruise          after /depart, fly on course toward Harbor Field (a second
+                   airport about 55 nm southwest, in the lab airports); the
+                   controller there takes over when you are near
+  /arrive          when the cruise has ended, fly the approach straight in to
+                   Harbor Field's runway, then /next lands and /go runs on
   /stages          list the stages and where you are
   /jump <stage>    put the aircraft at the start of a stage (name or number)
   /advance <s>     fast-forward s simulated seconds, one tick per second
@@ -135,10 +142,37 @@ async function main(): Promise<void> {
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "Pilot> " });
 
+  // As the live app does: when the aircraft has left an airport and is near
+  // another, the session is moved there (a new conversation, the same pilot).
+  const tracker = new AirportTracker(labAirportSource);
+  let following = false;
+
+  const followAircraft = async (): Promise<void> => {
+    if (following) {
+      return;
+    }
+
+    following = true;
+
+    try {
+      const next = await tracker.next(simulator.state, session.currentAirport);
+
+      if (next) {
+        const runway = likelyActiveRunway(next, simulator.state).designator;
+
+        await session.relocate({ airport: next, facility: facilityFor(next), runway });
+        show(`[the aircraft is now with ${next.name}, runway ${runway} in use]`);
+      }
+    } finally {
+      following = false;
+    }
+  };
+
   const advance = (seconds: number): void => {
     simulator.advance(seconds);
     simMs += seconds * 1000;
     session.tick();
+    void followAircraft().catch((error) => show(`! ${(error as Error).message}`));
   };
 
   const timer = setInterval(() => {
@@ -254,6 +288,40 @@ async function main(): Promise<void> {
         show(`Departure complete.`);
         return;
       }
+      case "cruise": {
+        if (simulator.busy || nextStage !== standardFlight.length || running.name !== departureStage.name) {
+          show("/cruise follows /depart, with no stage under way.");
+          return;
+        }
+
+        const stage = cruiseStage(labAirport.runways[0], departureStage.endsAt, labHarbor.runways[0]);
+        const seconds = Math.round(stage.path.reduce((total, leg) => total + leg.seconds, 0));
+
+        simulator.enqueue(stage.path);
+        running = { number: running.number, name: stage.name };
+        show(`Cruise: ${stage.description} (about ${seconds} s; /go runs it to the end)`);
+        return;
+      }
+      case "arrive": {
+        if (simulator.busy || running.name !== "cruise") {
+          show("/arrive follows the cruise, with no stage under way.");
+          return;
+        }
+
+        const designator = session.state.engine.runway;
+        const runwayHere = labHarbor.runways.find((r) => r.designator === designator) ?? labHarbor.runways[0];
+
+        simulator.rebase(runwayHere, labHarbor.elevationFeet);
+
+        const stage = straightInStage(simulator.spec);
+        const seconds = Math.round(stage.path.reduce((total, leg) => total + leg.seconds, 0));
+
+        simulator.enqueue(stage.path);
+        running = { number: stageIndexOf("final") + 1, name: stage.name };
+        nextStage = stageIndexOf("land");
+        show(`Arrival: ${stage.description}, runway ${runwayHere.designator} (about ${seconds} s)`);
+        return;
+      }
       case "stages":
         show(
           standardFlight
@@ -312,7 +380,7 @@ async function main(): Promise<void> {
         show(
           `phase ${situation?.phase ?? "unknown"}${simulator.busy ? " (the aircraft is still moving along its stage)" : ""}, ` +
             `ground speed ${Math.round(simulator.state.groundSpeed)} kt, ` +
-            `controller: ${engine.position ?? "single"}, flight plan: ${engine.intake?.destination?.name ?? "none"}`,
+            `airport: ${session.currentAirport.name}, controller: ${engine.position ?? "single"}, flight plan: ${engine.intake?.destination?.name ?? "none"}`,
         );
         return;
       }

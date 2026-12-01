@@ -4,6 +4,7 @@ import { ControllerPosition } from "../domain/Frequency";
 import { EngineState } from "../domain/EngineState";
 import { FlightPhase } from "../domain/FlightPhase";
 import { PilotMessage } from "../domain/PilotMessage";
+import { Situation } from "../domain/Situation";
 import {
   findActive,
   findPendingReadback,
@@ -128,6 +129,16 @@ const enterPattern = (
   );
 };
 
+const STRAIGHT_IN_HALF_WIDTH_FEET = 1500;
+const STRAIGHT_IN_HEADING_DEGREES = 30;
+
+// Coming at the runway along its extended centerline: there is no pattern to
+// join, and the only thing left to ask for is the report of final.
+const isLinedUpStraightIn = ({ geometry }: Situation): boolean =>
+  geometry.alongFeet < 0 &&
+  Math.abs(geometry.crossFeet) <= STRAIGHT_IN_HALF_WIDTH_FEET &&
+  Math.abs(geometry.headingOffsetDegrees) <= STRAIGHT_IN_HEADING_DEGREES;
+
 const directArrival = (
   ctx: DecisionContext,
   state: EngineState,
@@ -147,6 +158,10 @@ const directArrival = (
 
   if (onGround || phase === FlightPhase.Final) {
     return onGround ? ask("say_again", state) : silent(state);
+  }
+
+  if (wantsLanding && phase === FlightPhase.Inbound && isLinedUpStraightIn(ctx.situation)) {
+    return instructReport(state, "final");
   }
 
   const next = nextReportForPhase(phase);

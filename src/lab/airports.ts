@@ -1,6 +1,7 @@
 import { Airport } from "../domain/Airport";
 import { TaxiNetwork } from "../domain/TaxiNetwork";
 import { pointFromRunwayFrame } from "../utils/geo";
+import { AirportSource } from "../app/airportTracker";
 import { Facility } from "../domain/Facility";
 
 const RUNWAY_23_THRESHOLD = {
@@ -105,4 +106,56 @@ export const labTower: Facility = {
   airportIcao: "ZZZZ",
   role: "tower",
   frequencyMhz: 118.1,
+};
+
+// A second fictional airport about 55 nm to the southwest, ahead of a departure
+// from runway 23, so a flight between the two needs no turn around. Its runway
+// 22 is flown straight in from the Lab Field.
+const HARBOR_CENTER = { latitude: -35.1, longitude: -59.41 };
+
+export const labHarbor: Airport = {
+  icao: "SZHF",
+  name: "Harbor Field",
+  position: HARBOR_CENTER,
+  elevationFeet: 20,
+  patternAltitudeFeetAgl: 1000,
+  airspace: { radiusNauticalMiles: 5, ceilingFeetAgl: 2500 },
+  runways: [
+    {
+      designator: "22",
+      trueHeading: 220,
+      threshold: pointFromRunwayFrame(HARBOR_CENTER, 220, -2500, 0),
+      lengthFeet: 5000,
+      widthFeet: 100,
+      patternSide: "left",
+    },
+    {
+      designator: "04",
+      trueHeading: 40,
+      threshold: pointFromRunwayFrame(HARBOR_CENTER, 220, 2500, 0),
+      lengthFeet: 5000,
+      widthFeet: 100,
+      patternSide: "right",
+    },
+  ],
+  frequencies: [
+    { type: "ground", frequencyMhz: 121.7, name: "Harbor Field Ground" },
+    { type: "tower", frequencyMhz: 118.5, name: "Harbor Field Tower" },
+  ],
+};
+
+// What the live app gets from the simulator: the list of airports, and any one
+// of them read in full.
+export const labAirportSource: AirportSource = {
+  list: async () =>
+    [labAirport, labHarbor].map((airport) => ({ icao: airport.icao, region: "", position: airport.position })),
+  read: async (icao) => {
+    const airport = [labAirport, labHarbor].find((candidate) => candidate.icao === icao);
+
+    if (!airport) {
+      throw new Error(`No lab airport ${icao}`);
+    }
+
+    return airport;
+  },
 };

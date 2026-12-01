@@ -26,6 +26,7 @@
     "lab:tracker": "npm run build && node dist/lab/tracker/run.js",
     "lab:capture": "npm run build && node dist/lab/capture/run.js",
     "lab:departure": "npm run build && node dist/lab/departure/run.js",
+    "lab:arrival": "npm run build && node dist/lab/arrival/run.js",
     "lab:renderer": "npm run build && node dist/lab/renderer/run.js"
   },
   "dependencies": {

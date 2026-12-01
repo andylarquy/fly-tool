@@ -76,6 +76,11 @@ export class FlightSession {
     });
   }
 
+  // The airport whose controller the pilot is with.
+  get currentAirport(): Airport {
+    return this.airport;
+  }
+
   get state(): PipelineState {
     return this.pipeline;
   }

@@ -1,5 +1,6 @@
 import { AircraftState } from "../domain/AircraftState";
 import { Runway } from "../domain/Airport";
+import { angleDifferenceDegrees, runwayOffset } from "../utils/geo";
 
 const FEET_PER_DEGREE_LATITUDE = 6076.12 * 60;
 
@@ -12,6 +13,25 @@ export interface RunwayFrameSpec {
   verticalSpeedFeetPerMinute: number;
   onGround: boolean;
 }
+
+// Inverse of `telemetryAt`: where an aircraft is in another runway's frame.
+export const specFromTelemetry = (
+  runway: Runway,
+  elevationFeet: number,
+  state: AircraftState,
+): RunwayFrameSpec => {
+  const { alongFeet, crossFeet } = runwayOffset(runway.threshold, runway.trueHeading, state);
+
+  return {
+    alongFeet,
+    crossFeet,
+    aglFeet: state.altitudeFeet - elevationFeet,
+    headingOffsetDegrees: angleDifferenceDegrees(state.trueHeading, runway.trueHeading),
+    groundSpeed: state.groundSpeed,
+    verticalSpeedFeetPerMinute: state.verticalSpeedFeetPerMinute,
+    onGround: state.isOnGround,
+  };
+};
 
 export const telemetryAt = (
   runway: Runway,

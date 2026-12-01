@@ -396,6 +396,44 @@ const scenarios: EngineScenario[] = [
     ],
   },
   {
+    name: "Asking to land, lined up with the runway from far out, is told to report final",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: -60000, crossFeet: 300, headingOffsetDegrees: 5 }, pilot: msg("request", null, "landing"), expect: ["instruct:report"] },
+      { atMs: 20000, phase: P.Inbound, geometry: { alongFeet: -40000, crossFeet: 200, headingOffsetDegrees: 3 }, pilot: msg("position_report", null, "final"), expect: ["query:confirm_position"] },
+      { atMs: 40000, phase: P.Final, geometry: { alongFeet: -20000, crossFeet: 100, headingOffsetDegrees: 2 }, pilot: msg("position_report", "23", "final"), expect: ["issue_clearance:land"] },
+    ],
+  },
+  {
+    name: "Asking to land from the side, or to join the pattern, is still sent to the pattern",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: 8000, crossFeet: -6000, headingOffsetDegrees: 60 }, pilot: msg("request", null, "landing"), expect: ["instruct:enter_pattern"] },
+    ],
+  },
+  {
+    name: "Asking to land is sent to the pattern when the aircraft is already beside the runway, not before it",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: 8000, crossFeet: 0, headingOffsetDegrees: 0 }, pilot: msg("request", null, "landing"), expect: ["instruct:enter_pattern"] },
+    ],
+  },
+  {
+    name: "Asking to land is sent to the pattern when it is far off to one side of the extended centerline",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: -60000, crossFeet: 4000, headingOffsetDegrees: 0 }, pilot: msg("request", null, "landing"), expect: ["instruct:enter_pattern"] },
+    ],
+  },
+  {
+    name: "Asking to land is sent to the pattern when it is pointing well away from the runway",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: -60000, crossFeet: 0, headingOffsetDegrees: 60 }, pilot: msg("request", null, "landing"), expect: ["instruct:enter_pattern"] },
+    ],
+  },
+  {
+    name: "Lined up from far out but asking for the pattern is still sent to the pattern",
+    steps: [
+      { atMs: 0, phase: P.Inbound, geometry: { alongFeet: -60000, crossFeet: 300, headingOffsetDegrees: 5 }, pilot: msg("request", null, "pattern_entry"), expect: ["instruct:enter_pattern"] },
+    ],
+  },
+  {
     name: "A request is never second-guessed by the hold-short report rule",
     steps: [
       { atMs: 0, phase: P.Taxiing, pilot: msg("request", "23", "hold_short"), expect: [LINE_UP] },
