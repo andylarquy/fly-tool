@@ -1,5 +1,7 @@
 import * as readline from "node:readline";
 import { FlightSession } from "../../app/flightSession";
+import { MODEL } from "../../ai/modelConfig";
+import { newLogPath, SessionLog, summarizeEngine } from "../../app/sessionLog";
 import { AirportDirectory } from "../../directory/airportDirectory";
 import { directoryFilesExist, loadOurAirports } from "../../directory/ourAirports";
 import { editDistance } from "../../directory/textMatch";
@@ -50,9 +52,12 @@ Commands (start with /):
   /speed <n>       simulated seconds per real second (now and for /next)
   /tune <mhz|off>  tune COM1 (the controller notices which frequency you are on)
   /squawk <code|off>  set the transponder (a simulator starts on 1200)
+  /note <text>     write a note into the session log, for when something felt wrong
   /where           what the controller thinks is going on
   /clear           make the controller forget you (the saved pilot record is wiped)
   /quit            save the pilot record and leave
+Everything is written to a session log (the path is shown at the start; --no-log
+turns it off, --log <file> picks the file).
 `;
 
 const clockText = (ms: number): string => {
@@ -62,7 +67,7 @@ const clockText = (ms: number): string => {
   return `${pad(Math.floor(total / 3600))}:${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`;
 };
 
-const KNOWN_FLAGS = ["--intake", "--speed", "--lab-airports", "--callsign", "--records"];
+const KNOWN_FLAGS = ["--intake", "--speed", "--lab-airports", "--callsign", "--records", "--log", "--no-log"];
 
 // A mistyped option silently does nothing, which is how a "--callsing" went
 // unnoticed: say so, and say what was probably meant.
@@ -85,6 +90,11 @@ async function main(): Promise<void> {
   const record =
     (await store.load(DEFAULT_PILOT_PROFILE.pilotId)) ??
     createPilotRecord(DEFAULT_PILOT_PROFILE.pilotId, DEFAULT_PILOT_PROFILE.displayName);
+
+  const log = new SessionLog(flag("--no-log") ? undefined : (stringAfter("--log") ?? newLogPath()));
+  let pilotLine = "";
+  let lastTickLoggedMs = -Infinity;
+  let lastAtc: string | undefined;
 
   // The real airports whenever they are on disk: a fixture that lacks the
   // place the pilot names looks like a bug in the controller.
@@ -135,6 +145,53 @@ async function main(): Promise<void> {
     epochBaseMs: Date.now(),
     directory,
     askFlightIntake: flag("--intake"),
+    onTurn: (turn, pilotSpoke, aircraft) => {
+      const { situation, message, intents, timings } = turn.trace;
+
+      if (turn.transmission) {
+        lastAtc = turn.transmission;
+      }
+
+      if (pilotSpoke || intents.length > 0 || turn.transmission) {
+        log.write("turn", simMs, {
+          pilot: pilotSpoke ? pilotLine : undefined,
+          heard: message,
+          intents,
+          atc: turn.transmission,
+          unprompted: !pilotSpoke,
+          phase: situation.phase,
+          pending: situation.pendingPhase?.phase,
+          geometry: {
+            alongFeet: Math.round(situation.geometry.alongFeet),
+            crossFeet: Math.round(situation.geometry.crossFeet),
+            headingOffset: Math.round(situation.geometry.headingOffsetDegrees),
+            aglFeet: Math.round(situation.geometry.aglFeet),
+            nmToAirport: Math.round(situation.geometry.distanceToAirportNauticalMiles * 10) / 10,
+          },
+          aircraft: {
+            groundSpeed: Math.round(aircraft.groundSpeed),
+            verticalSpeed: Math.round(aircraft.verticalSpeedFeetPerMinute),
+            heading: Math.round(aircraft.trueHeading),
+            onGround: aircraft.isOnGround,
+            com1: aircraft.com1FrequencyMhz,
+            squawk: aircraft.transponderCode,
+          },
+          airport: session.currentAirport.icao,
+          engine: summarizeEngine(turn.state.engine),
+          timingsMs: Object.fromEntries(Object.entries(timings).map(([stage, ms]) => [stage, Math.round(ms)])),
+        });
+      } else if (simMs - lastTickLoggedMs >= 5000) {
+        lastTickLoggedMs = simMs;
+        log.write("tick", simMs, {
+          phase: situation.phase,
+          airport: session.currentAirport.icao,
+          alongFeet: Math.round(situation.geometry.alongFeet),
+          crossFeet: Math.round(situation.geometry.crossFeet),
+          aglFeet: Math.round(situation.geometry.aglFeet),
+          groundSpeed: Math.round(aircraft.groundSpeed),
+        });
+      }
+    },
     onTransmission: (text, turn, pilotSpoke) =>
       show(`[${clockText(simMs)}] ATC> ${text}${pilotSpoke ? "" : "  (unprompted)"}\n${describe(turn)}`),
     onError: (error) => show(`! ${(error as Error).message}`),
@@ -161,6 +218,7 @@ async function main(): Promise<void> {
         const runway = likelyActiveRunway(next, simulator.state).designator;
 
         await session.relocate({ airport: next, facility: facilityFor(next), runway });
+        log.write("airport", simMs, { icao: next.icao, runway });
         show(`[the aircraft is now with ${next.name}, runway ${runway} in use]`);
       }
     } finally {
@@ -191,10 +249,15 @@ async function main(): Promise<void> {
     stopping = true;
     clearInterval(timer);
     await session.stop();
+    log.write("end", simMs);
     simulator.disconnect();
 
     if (!closed) {
       rl.close();
+    }
+
+    if (log.path) {
+      console.log(`Session log: ${log.path}`);
     }
 
     process.exit(0);
@@ -204,6 +267,19 @@ async function main(): Promise<void> {
     const [name, argument] = line.slice(1).trim().split(/\s+/);
 
     switch (name) {
+      case "note": {
+        const text = line.slice(1).trim().slice(name.length).trim();
+
+        log.write("note", simMs, {
+          text,
+          phase: session.state.situation?.phase,
+          airport: session.currentAirport.icao,
+          lastAtc,
+          engine: summarizeEngine(session.state.engine),
+        });
+        show(log.path ? "Noted." : "Noted (the session log is off, so it is not kept).");
+        return;
+      }
       case "next":
       case "go": {
         // A stage still under way is finished first: queuing the next one behind
@@ -406,10 +482,16 @@ async function main(): Promise<void> {
       return;
     }
 
+    const startedAtMs = simMs;
+
     if (text.startsWith("/")) {
       await command(text);
+      log.write("input", startedAtMs, { tEnd: simMs, text });
       return;
     }
+
+    pilotLine = text;
+    log.write("input", startedAtMs, { tEnd: startedAtMs, text });
 
     const turn = await session.say(text);
 
@@ -432,6 +514,18 @@ async function main(): Promise<void> {
     `Fly Tool play: a simulated aircraft at ${labAirport.name}${flag("--intake") ? ", flight plan asked" : ""}. ` +
       `Airports: ${real ? "OurAirports (real data)" : "lab fixture (Lab Field, Harbor Field, Hillside, Rivera Norte/Sur, Ezeiza)"}.${HELP}`,
   );
+
+  log.write("start", 0, {
+    at: new Date().toISOString(),
+    flags: process.argv.slice(2),
+    callsign: stringAfter("--callsign") ?? DEFAULT_FLIGHT_PLAN.callsign,
+    model: MODEL,
+    record,
+  });
+
+  if (log.path) {
+    console.log(`Session log: ${log.path}`);
+  }
 
   session.start();
   simulator.advance(0);

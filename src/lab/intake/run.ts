@@ -224,6 +224,14 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "Asked for the destination, a taxi request the model over-reports as local does not complete the plan",
+    steps: [
+      { pilot: takeoffCall, expect: [ASK_BOTH] },
+      { pilot: heard(takeoffCall, judged({ local: true })), expect: ["intake_question:both"] },
+      { pilot: answer(judged({ local: true })), expect: [LINE_UP] },
+    ],
+  },
+  {
     name: "A question the model over-reports as local does not complete the plan",
     steps: [
       { pilot: heard(msg("question", null, "taxi"), judged({ local: true })), expect: ["unable:no_information"] },

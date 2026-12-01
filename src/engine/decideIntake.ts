@@ -109,12 +109,14 @@ export const applyIntake = (
   const gated = message.type === "request" && GATED_SUBJECTS.includes(message.subject);
   // The model over-reports "local" on requests, questions and readbacks that
   // say nothing of the kind, and a local flight now completes the plan, so it
-  // counts only with the rules given, as the answer to a question we asked, or
-  // in a call that is not asking, reading back or questioning anything.
+  // counts only with the rules given, as the answer to "say intentions" (which
+  // may well be a request: "we want touch and goes"), from a call that is
+  // neither a request, a question nor a readback, or for circuits asked from the
+  // ground. Having been asked for the destination does not make a taxi request
+  // that says nothing of the kind a local flight.
   const localCredible =
     message.circuits === true ||
     heard?.rules !== undefined ||
-    before.asked > 0 ||
     reopened ||
     message.type === "other" ||
     message.type === "position_report";

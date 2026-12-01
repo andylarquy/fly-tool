@@ -108,12 +108,25 @@ doesn't have real situational grounding yet.
   with `/` (`/next` start the next stage in real time and say how long it
   takes, `/go` run it to the end, `/advance <s>` fast-forward one tick
   per second, `/jump`, `/speed`, `/tune`, `/where`, `/stages`, `/clear` wipes the pilot record so the controller treats you as a stranger again, `/quit`);
+  every session is written to `data/play-logs/<date>.jsonl` (`src/app/sessionLog.ts`:
+  inputs, each turn with what the classifier heard, the intents, the reply, the
+  situation and a summary of the engine's state, a position every 5 simulated
+  seconds, airport changes, and `/note <text>` annotations; `--log <file>`,
+  `--no-log`); `TESTING.md` explains how to hand a session over for review;
   flags: `--intake` (ask for destination and rules), `--speed <n>`,
   `--lab-airports` (force the small fictional list; the default is the real OurAirports data whenever the CSVs are on disk), `--callsign <x>` (a mistyped option is reported, not ignored), `--records <dir>`
   (where the pilot record lives; default `data/pilot-records`, so memory
   carries over between runs). Each ATC line is followed by a trace line:
   phase, what the classifier heard, and the intents. Input is handled one line
   at a time.
+- `npm run check` — build + run `src/lab/check/run.js`: every deterministic lab,
+  one PASS/FAIL line each with the failing steps, and non-zero on any failure;
+  `npm run check -- --model` adds `interpreter` and `renderer` (Ollama). See
+  `TESTING.md` for the whole picture, including the manual scenarios.
+- `npm run lab:replay -- <log | latest> [--all]` — build + run
+  `src/lab/replay/run.js`: repeats a logged `lab:play` session (same flags, the
+  pilot record as it was at the start) through the current code and prints which
+  ATC transmissions changed, plus the notes. Needs Ollama.
 - `npm run lab:sim` — build + run `src/lab/sim/run.js`. Deterministic: flies
   the simulated aircraft through the whole standard flight with the real
   situation derivation (the phases arrive in order with no flicker, lift-off

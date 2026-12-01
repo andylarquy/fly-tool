@@ -1,4 +1,9 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { FlightSession, FlightSessionOptions } from "../../app/flightSession";
+import { buildReplayScript, diffSequences, LogEvent, readLog, SessionLog, summarizeEngine } from "../../app/sessionLog";
+import { createEngineState } from "../../engine/engineState";
 import { FlightEvent } from "../../domain/FlightEvent";
 import { PilotRecord } from "../../domain/PilotRecord";
 import { createPilotRecord } from "../../memory/recordKeeping";
@@ -328,6 +333,73 @@ async function runSessionChecks(): Promise<void> {
     check("A tick during the move is dropped", seen.length === 2, seen.join(" | "));
   }
 
+}
+
+// --- the session log, and the script that repeats a logged session ---
+
+{
+  const input = (t: number, tEnd: number, text: string): LogEvent => ({ kind: "input", t, tEnd, text });
+
+  check(
+    "A replay script waits for the time between lines, counts what a command took, and leaves notes out",
+    buildReplayScript([
+      { kind: "start", t: 0 },
+      input(5000, 5000, "hello"),
+      input(10000, 70000, "/go"),
+      input(71000, 71000, "/note that felt wrong"),
+      input(80000, 80000, "bye"),
+      input(80400, 80400, "again"),
+      input(90000, 90000, "/quit"),
+    ]).join(" | ") === "/advance 5 | hello | /advance 5 | /go | /advance 10 | bye | again",
+  );
+  check("A session with no input has an empty script", buildReplayScript([{ kind: "start", t: 0 }, { kind: "turn", t: 3000 }]).length === 0);
+
+  const diff = diffSequences(["a", "b", "c", "d"], ["a", "x", "c", "d", "e"]);
+
+  check(
+    "Two lists of transmissions are compared in order, showing what changed and what was added or lost",
+    diff.map((entry) => `${entry.same ? "=" : "!"}${entry.original ?? ""}>${entry.replay ?? ""}`).join(" ") ===
+      "=a>a !b> !>x =c>c =d>d !>e",
+    JSON.stringify(diff),
+  );
+  check("Identical lists are all the same", diffSequences(["a", "b"], ["a", "b"]).every((entry) => entry.same));
+
+  const directory = mkdtempSync(join(tmpdir(), "session-log-"));
+  const file = join(directory, "nested", "log.jsonl");
+  const log = new SessionLog(file);
+
+  log.write("start", 0, { flags: ["--intake"] });
+  log.write("turn", 1500, { atc: "Roger." });
+
+  const events = readLog(file);
+
+  check(
+    "The log keeps one event per line, in order, creating its folder",
+    events.length === 2 && events[0].kind === "start" && events[1].t === 1500 && events[1].atc === "Roger.",
+    JSON.stringify(events),
+  );
+  check("A log with no file writes nothing and does not fail", (() => {
+    new SessionLog().write("turn", 0);
+    return true;
+  })());
+
+  const engine = createEngineState("23", { askFlightIntake: true });
+  const summary = summarizeEngine({
+    ...engine,
+    clearances: [
+      { kind: "takeoff", runway: "23", issuedAtMs: 0, status: "completed" },
+      { kind: "land", runway: "23", issuedAtMs: 0, status: "issued" },
+    ],
+    expectedReport: "final",
+  });
+
+  check(
+    "The engine summary lists only the clearances still in force",
+    JSON.stringify(summary.clearances) === '["land:issued"]' && summary.expectedReport === "final" && summary.runway === "23",
+    JSON.stringify(summary),
+  );
+
+  rmSync(directory, { recursive: true, force: true });
 }
 
 runSessionChecks().then(() => {
